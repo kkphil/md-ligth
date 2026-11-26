@@ -500,17 +500,15 @@ sourceEl.addEventListener('input', () => {
   scheduleRefresh()
 })
 sourceEl.addEventListener('keydown', (e) => source.handleKey(sourceEl, e))
-// Clicking the empty area below the text focuses the end of the document.
+// Handle clicks in the paper's bottom padding before the browser places its own selection.
 scroller.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return
+  if (mode === 'rich') return editor.focusEndIfBelow(e)
   if (e.target !== scroller) return
   e.preventDefault()
-  if (mode === 'source') {
-    sourceEl.focus()
-    sourceEl.setSelectionRange(sourceEl.value.length, sourceEl.value.length)
-  } else {
-    editor.focusEnd()
-  }
-})
+  sourceEl.focus()
+  sourceEl.setSelectionRange(sourceEl.value.length, sourceEl.value.length)
+}, { capture: true })
 
 if (native) {
   const win = getCurrentWebviewWindow()

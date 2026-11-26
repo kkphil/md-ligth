@@ -1,4 +1,4 @@
-import { Editor, editorViewCtx, rootCtx } from '@milkdown/kit/core'
+import { Editor, editorStateOptionsCtx, editorViewCtx, rootCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import {
   commonmark,
@@ -27,11 +27,11 @@ import {
 import { history, redoCommand, undoCommand } from '@milkdown/kit/plugin/history'
 import { clipboard } from '@milkdown/kit/plugin/clipboard'
 import { indent } from '@milkdown/kit/plugin/indent'
-import { trailing } from '@milkdown/kit/plugin/trailing'
+import { trailing, trailingConfig } from '@milkdown/kit/plugin/trailing'
 import { cursor } from '@milkdown/kit/plugin/cursor'
 import { toggleMark } from '@milkdown/kit/prose/commands'
 import { keymap } from '@milkdown/kit/prose/keymap'
-import type { Node as PMNode, Schema, Slice } from '@milkdown/kit/prose/model'
+import { Fragment, type Node as PMNode, type Schema, type Slice } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey, Selection, TextSelection } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
@@ -222,6 +222,11 @@ function tidyMarkdown(md: string) {
   return out.join('\n')
 }
 
+function needsTrailingParagraph(last: PMNode | null) {
+  if (!last || last.type.name === 'heading') return false
+  return last.type.name !== 'paragraph' || last.lastChild?.type.name === 'image' || last.textContent.trim() === '[TOC]'
+}
+
 export async function createEditor(root: HTMLElement, opts: EditorOptions) {
   // Resolves relative image paths against the open file's directory.
   const imageView = $view(imageSchema.node, () => (initial) => {
@@ -290,6 +295,15 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
   const editor = await Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, root)
+      ctx.update(trailingConfig.key, (config) => ({ ...config, shouldAppend: needsTrailingParagraph }))
+      ctx.update(editorStateOptionsCtx, (override) => (options) => {
+        const state = override(options)
+        const { doc } = state
+        // Loading a file creates a fresh state, so the trailing plugin has no transaction to append to yet.
+        if (!doc || !needsTrailingParagraph(doc.lastChild)) return state
+        const paragraph = doc.type.schema.nodes.paragraph.create()
+        return { ...state, doc: doc.copy(doc.content.append(Fragment.from(paragraph))) }
+      })
       configureSerializer(ctx)
       configurePrism(ctx)
     })
@@ -364,11 +378,22 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     },
 
     focus() { view().focus() },
-    /** Caret to the end of the document (clicking below the text, like Typora). */
-    focusEnd() {
+    /** Focuses the final writing position on a click below the document content. */
+    focusEndIfBelow(event: MouseEvent) {
       const v = view()
-      v.dispatch(v.state.tr.setSelection(Selection.atEnd(v.state.doc)).scrollIntoView())
+      const { doc } = v.state
+      const last = doc.lastChild!
+      let end = doc.content.size
+      // Include the gap above the trailing typing area in the clickable space.
+      if (doc.childCount > 1 && last.type.name === 'paragraph' && last.content.size === 0) end -= last.nodeSize
+      const block = doc.resolve(end).nodeBefore!
+      const dom = v.nodeDOM(end - block.nodeSize)
+      if (!(dom instanceof Element) || event.clientY < dom.getBoundingClientRect().bottom) return
+      if (event.target instanceof Node && dom.contains(event.target)) return
+
+      event.preventDefault()
       v.focus()
+      v.dispatch(v.state.tr.setSelection(Selection.atEnd(doc)).scrollIntoView())
     },
     undo() { call(undoCommand.key) },
     redo() { call(redoCommand.key) },
