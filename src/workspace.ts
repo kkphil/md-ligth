@@ -26,6 +26,10 @@ export const workspace = {
     return invoke('rename_file', { from, to })
   },
 
+  async trash(path: string): Promise<void> {
+    return invoke('trash_file', { path })
+  },
+
   async list(kind: PathKind): Promise<string[]> {
     return invoke<string[]>('list_paths', { kind })
   },

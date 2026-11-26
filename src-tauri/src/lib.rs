@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -19,21 +20,33 @@ struct AppState {
     /// Files the OS asked us to open (Finder "Open With", drag onto the Dock icon, ...)
     /// that no window has picked up yet.
     pending: Mutex<HashMap<String, Vec<String>>>,
-    /// File identities by window label, including windows still loading.
-    documents: Mutex<HashMap<String, PathBuf>>,
+    /// Documents by window label, including windows still loading.
+    documents: Mutex<HashMap<String, OpenDocument>>,
     /// Labels of windows with unsaved changes, so quitting can ask about each one.
     dirty: Mutex<HashSet<String>>,
+}
+
+struct OpenDocument {
+    path: String,
+    identity: PathBuf,
+}
+
+impl OpenDocument {
+    fn new(path: String) -> Self {
+        let identity = document_identity(&path);
+        Self { path, identity }
+    }
 }
 
 impl AppState {
     /// Returns the existing owner, or reserves the path for `label`.
     fn claim_document(&self, label: &str, path: &str) -> Option<String> {
-        let identity = document_identity(path);
         let mut documents = self.documents.lock().unwrap();
-        if let Some((owner, _)) = documents.iter().find(|(_, path)| **path == identity) {
+        let document = OpenDocument::new(path.into());
+        if let Some((owner, _)) = documents.iter().find(|(_, open)| open.identity == document.identity) {
             return Some(owner.clone());
         }
-        documents.insert(label.into(), identity);
+        documents.insert(label.into(), document);
         None
     }
 }
@@ -57,8 +70,15 @@ fn read_file(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn write_file(path: String, contents: String) -> Result<(), String> {
-    std::fs::write(&path, contents).map_err(|e| e.to_string())
+fn write_file(path: String, contents: String, create: bool) -> Result<(), String> {
+    // A regular save (including autosave) must not recreate a missing file.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .create(create)
+        .open(path)
+        .and_then(|mut file| file.write_all(contents.as_bytes()))
+        .map_err(err)
 }
 
 #[tauri::command]
@@ -82,14 +102,17 @@ async fn open_document(
 }
 
 #[tauri::command]
-fn record_document(window: WebviewWindow, state: State<AppState>, path: Option<String>) {
-    let identity = path.as_deref().map(document_identity);
+fn record_document(window: WebviewWindow, state: State<AppState>, path: Option<String>) -> Result<(), String> {
     let mut documents = state.documents.lock().unwrap();
-    if let Some(identity) = identity {
-        documents.insert(window.label().into(), identity);
+    if let Some(path) = path {
+        if !Path::new(&path).is_file() {
+            return Err("The document is no longer at this path.".into());
+        }
+        documents.insert(window.label().into(), OpenDocument::new(path));
     } else {
         documents.remove(window.label());
     }
+    Ok(())
 }
 
 #[tauri::command]
@@ -356,6 +379,55 @@ async fn rename_file(from: String, to: String) -> Result<(), String> {
         std::fs::remove_file(&from).map_err(err)?;
     }
     Ok(())
+}
+
+/// Moves a sidebar file to the system Trash and releases any windows whose path is gone.
+#[tauri::command]
+async fn trash_file(app: AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let identity = document_identity(&path);
+        move_to_trash(&path)?;
+        let mut removed_paths = vec![path.clone()];
+        {
+            let mut documents = state.documents.lock().unwrap();
+            documents.retain(|_, open| {
+                // Trashing a symlink leaves windows opened through the original file intact.
+                if open.identity != identity || Path::new(&open.path).is_file() {
+                    return true;
+                }
+                removed_paths.push(open.path.clone());
+                false
+            });
+        }
+        let _ = app.emit("files-trashed", removed_paths);
+        Ok(())
+    })
+    .await
+    .map_err(err)?
+}
+
+#[cfg(target_os = "macos")]
+fn move_to_trash(path: &str) -> Result<(), String> {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+
+    let entry = Path::new(path);
+    if !entry.is_absolute() {
+        return Err("Expected an absolute file path.".into());
+    }
+    let kind = std::fs::symlink_metadata(entry).map_err(err)?.file_type();
+    if !kind.is_file() && !kind.is_symlink() {
+        return Err("Only files can be moved to Trash from the sidebar.".into());
+    }
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .map_err(err)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn move_to_trash(_: &str) -> Result<(), String> {
+    Err("Moving files to Trash is supported on macOS.".into())
 }
 
 /// The two path lists behind the sidebar: folders pinned by the user (kept until
@@ -853,6 +925,7 @@ pub fn run() {
             list_dir,
             create_file,
             rename_file,
+            trash_file,
             list_paths,
             add_path,
             remove_path,
@@ -924,6 +997,19 @@ fn handle_run_event(app: &AppHandle, event: RunEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn regular_save_does_not_recreate_a_missing_document() {
+        let dir = std::env::temp_dir().join(format!("mdl-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Note.md").to_str().unwrap().to_owned();
+        assert!(write_file(path.clone(), "autosave".into(), false).is_err());
+        assert!(!Path::new(&path).exists());
+        write_file(path.clone(), "save as".into(), true).unwrap();
+        write_file(path.clone(), "edited".into(), false).unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "edited");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn reuses_the_window_for_an_alternate_path_to_the_same_document() {

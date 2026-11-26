@@ -11,6 +11,7 @@ export interface Heading { level: number; text: string; pos: number }
 export interface SidebarHooks {
   currentPath(): string | null
   open(path: string): void
+  trash?(path: string): Promise<void>
   headings(): Heading[]
   goToHeading(h: Heading): void
   onLayoutChange(): void
@@ -52,6 +53,62 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     <div class="sb-resizer" title="Drag to resize"></div>`
   const tree = el.querySelector<HTMLDivElement>('.sb-tree')!
   const outline = el.querySelector<HTMLDivElement>('.sb-outline')!
+  const fileMenu = document.createElement('div')
+  fileMenu.className = 'popup sb-file-menu'
+  fileMenu.hidden = true
+  fileMenu.setAttribute('role', 'menu')
+  fileMenu.setAttribute('aria-label', 'File actions')
+  const trashButton = document.createElement('button')
+  trashButton.type = 'button'
+  trashButton.textContent = 'Move to Trash…'
+  trashButton.setAttribute('role', 'menuitem')
+  fileMenu.append(trashButton)
+  document.body.append(fileMenu)
+  let menuFile: { path: string; row: HTMLElement } | null = null
+
+  function closeFileMenu(restoreFocus = false) {
+    fileMenu.hidden = true
+    if (restoreFocus) menuFile?.row.focus({ preventScroll: true })
+    menuFile = null
+  }
+
+  function bindFileMenu(row: HTMLElement, path: string) {
+    if (!hooks.trash) return
+    row.tabIndex = 0
+    row.setAttribute('aria-haspopup', 'menu')
+    row.addEventListener('keydown', (e) => {
+      if (e.target !== row || e.key !== 'Enter') return
+      e.preventDefault()
+      hooks.open(path)
+    })
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      menuFile = { path, row }
+      fileMenu.hidden = false
+      const rect = row.getBoundingClientRect()
+      const x = e.clientX || rect.left + 8
+      const y = e.clientY || rect.bottom
+      fileMenu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - fileMenu.offsetWidth - 4))}px`
+      fileMenu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - fileMenu.offsetHeight - 4))}px`
+      trashButton.focus({ preventScroll: true })
+    })
+  }
+
+  trashButton.addEventListener('click', () => {
+    const path = menuFile?.path
+    closeFileMenu(true)
+    if (path) void hooks.trash?.(path)
+  })
+  fileMenu.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    closeFileMenu(true)
+  })
+  document.addEventListener('pointerdown', (e) => {
+    if (!fileMenu.contains(e.target as Node)) closeFileMenu()
+  })
+  el.addEventListener('scroll', () => closeFileMenu(), true)
+  window.addEventListener('blur', () => closeFileMenu())
 
   const save = () => {
     try { localStorage.setItem(STATE_KEY, JSON.stringify({ tab: state.tab, width: state.width, expanded: [...expanded] })) } catch { /* ignore */ }
@@ -149,6 +206,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
       r.querySelector('.sb-name')!.textContent = stem(entry.name)
       r.title = entry.path
       r.addEventListener('click', () => hooks.open(entry.path))
+      bindFileMenu(r, entry.path)
       out.push(r)
     }
     if (!entries.length && creatingIn !== dir) out.push(row(depth + 1, 'sb-empty', 'No Markdown files'))
@@ -192,6 +250,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
         }
         hooks.open(path)
       })
+      bindFileMenu(r, path)
       return r
     })
     return [section('Recent'), ...rows]

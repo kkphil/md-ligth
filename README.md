@@ -218,6 +218,9 @@ Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
 
 - **Öffnen:** per Doppelklick im Finder, „Öffnen mit“, ⌘O, Ziehen auf das
   Dock-Icon oder ins Fenster, oder über die Seitenleiste.
+- **Löschen:** Ein Rechtsklick auf eine Datei in der Seitenleiste öffnet
+  **Move to Trash…**. Nach der Bestätigung liegt die Datei im macOS-Papierkorb.
+  Ungespeicherte Änderungen bleiben als unbenanntes Dokument geöffnet.
 - **Mehrere Dokumente:** Bereits geöffnete Dateien holen ihr Fenster nach
   vorn. Weitere Dateien nutzen ein leeres Fenster oder öffnen ein neues.
   Mit ⌘N öffnest du ein leeres Fenster.

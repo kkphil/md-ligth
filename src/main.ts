@@ -8,7 +8,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
-import { fileName, platform } from './platform'
+import { fileName, isMac, platform } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
 import { createSettingsDialog } from './settings-ui'
 import { createSidebar, type Heading } from './sidebar'
@@ -140,6 +140,7 @@ const titlebar = createTitlebar($('titlebar'), {
 const sidebar = createSidebar($('sidebar'), {
   currentPath: () => filePath,
   open: (path) => void openPath(path, { replace: true }),
+  trash: isMac ? trashFromSidebar : undefined,
   headings,
   goToHeading,
   onLayoutChange: () => queueMicrotask(() => titlebar.refresh()),
@@ -240,6 +241,35 @@ function load(path: string, content: string) {
   noteFile(path)
 }
 
+async function trashFromSidebar(path: string) {
+  try {
+    if (await platform.confirmTrash(path)) await workspace.trash(path)
+  } catch (err) {
+    alert(`Could not move “${fileName(path)}” to Trash.\n\n${err}`)
+  }
+}
+
+function onFilesTrashed(paths: string[]) {
+  // An in-flight load may still be about to display one of these files.
+  fileOpen = fileOpen.then(() => {
+    if (!filePath || !paths.includes(filePath)) return
+    const dirty = isDirty()
+    const name = fileName(filePath)
+    filePath = null
+    if (dirty) {
+      toast(`“${name}” moved to Trash. Unsaved edits were kept in this untitled document.`)
+    } else {
+      editor.setMarkdown('')
+      sourceEl.value = sourceBaseline = ''
+      sourceBaselineDirty = false
+      if (mode === 'source') source.autosize(sourceEl)
+      scroller.scrollTop = 0
+    }
+    refresh()
+  }).catch(console.error)
+  void sidebar.refresh().catch(console.error)
+}
+
 /** Title popover on a saved file: rename and/or move it. */
 async function moveTo(path: string): Promise<boolean> {
   if (!filePath || path === filePath) return true
@@ -312,19 +342,22 @@ async function openDialog() {
 async function saveAs(): Promise<boolean> {
   const path = await platform.pickSavePath(filePath ?? 'Untitled.md')
   if (!path) return false
-  return writeTo(path)
+  return writeTo(path, true)
 }
 
 async function saveFile(): Promise<boolean> {
   return filePath ? writeTo(filePath) : saveAs()
 }
 
-async function writeTo(path: string): Promise<boolean> {
+async function writeTo(path: string, create = path !== filePath): Promise<boolean> {
+  const originalPath = filePath
   try {
     let md = currentMarkdown()
     if (!md.endsWith('\n')) md += '\n'
-    await platform.write(path, md)
+    await platform.write(path, md, create)
+    if (filePath !== originalPath) return false
     if (path !== filePath) await invoke('record_document', { path })
+    if (filePath !== originalPath) return false
     filePath = path
     markClean()
     refresh()
@@ -508,6 +541,7 @@ scroller.addEventListener('mousedown', (e) => {
 }, { capture: true })
 
 const win = getCurrentWebviewWindow()
+await win.listen<string[]>('files-trashed', (e) => onFilesTrashed(e.payload))
 const initialFile = window.__MDL_INITIAL_FILE__
 const initialOpen = initialFile ? openPath(initialFile, { initial: true }) : Promise.resolve()
 await win.listen<string>('menu', (e) => run(e.payload))

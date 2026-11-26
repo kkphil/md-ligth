@@ -6,6 +6,8 @@ import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 
 export type CloseChoice = 'save' | 'discard' | 'cancel'
 
+export const isMac = /Mac/.test(navigator.userAgent)
+
 const MD_FILTERS = [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'mkd', 'txt'] }]
 
 export const fileName = (path: string | null) =>
@@ -22,8 +24,8 @@ export const platform = {
     return invoke<string>('read_file', { path })
   },
 
-  async write(path: string, content: string) {
-    await invoke('write_file', { path, contents: content })
+  async write(path: string, content: string, create: boolean) {
+    await invoke('write_file', { path, contents: content, create })
   },
 
   /** Asks where to save; returns the chosen path or null if cancelled. */
@@ -46,6 +48,12 @@ export const platform = {
 
   async ask(text: string, okLabel: string): Promise<boolean> {
     return ask(text, { title: 'md-light', kind: 'info', okLabel, cancelLabel: 'Cancel' })
+  },
+
+  async confirmTrash(path: string): Promise<boolean> {
+    return ask(`Move “${fileName(path)}” to Trash?\n\n${path}`, {
+      title: 'md-light', kind: 'warning', okLabel: 'Move to Trash', cancelLabel: 'Cancel',
+    })
   },
 
   /** Image files to insert. */

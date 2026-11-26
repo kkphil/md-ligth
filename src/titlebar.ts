@@ -4,6 +4,7 @@
  * right the word count, source mode, outline and sidebar buttons.
  */
 import { basename, dirname, extname, join, stem } from './paths'
+import { isMac } from './platform'
 import { folderName, workspace } from './workspace'
 
 export interface Stats { words: number; characters: number; charactersNoSpaces: number; paragraphs: number }
@@ -49,7 +50,6 @@ const statText = (stats: Stats, key: StatKey) => {
 }
 
 export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
-  const isMac = /Mac/.test(navigator.userAgent)
   if (isMac) document.body.classList.add('mac-titlebar')
 
   bar.innerHTML = `
