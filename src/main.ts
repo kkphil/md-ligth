@@ -8,7 +8,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
-import { fileName, native, platform } from './platform'
+import { fileName, platform } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
 import { createSettingsDialog } from './settings-ui'
 import { createSidebar, type Heading } from './sidebar'
@@ -122,7 +122,6 @@ function goToHeading(h: Heading) {
 
 /** Adds the file to "Recent" in the sidebar and highlights it there. */
 function noteFile(path: string) {
-  if (!path.includes('/') && !path.includes('\\')) return // browser download, no real path
   void workspace.add('files', path).then(() => sidebar.reveal(path))
 }
 
@@ -168,7 +167,7 @@ function refresh() {
   titlebar.refresh()
   sidebar.refreshOutline()
 
-  if (native && dirty !== lastReportedDirty) {
+  if (dirty !== lastReportedDirty) {
     lastReportedDirty = dirty
     void invoke('set_dirty', { dirty })
   }
@@ -248,7 +247,7 @@ async function moveTo(path: string): Promise<boolean> {
     const oldPath = filePath
     await workspace.rename(oldPath, path)
     filePath = path
-    if (native) await invoke('record_document', { path })
+    await invoke('record_document', { path })
     await workspace.renameRecent(oldPath, path)
     refresh()
     noteFile(path)
@@ -270,18 +269,18 @@ async function saveNewAt(path: string): Promise<boolean> {
 let fileOpen = Promise.resolve()
 
 /** Serializes loads so that the same blank window is only reused once. */
-function openPath(path: string, { replace = false, initial = false, content }: {
-  replace?: boolean; initial?: boolean; content?: string
+function openPath(path: string, { replace = false, initial = false }: {
+  replace?: boolean; initial?: boolean
 } = {}) {
   fileOpen = fileOpen.then(async () => {
-    if (path === filePath && content === undefined) return
+    if (path === filePath) return
     if (replace && !(await confirmClose())) return
-    const markdown = native && !initial
+    const markdown = !initial
       ? await invoke<string | null>('open_document', { path, reuseWindow: replace || isPristine() })
-      : content ?? await platform.read(path)
+      : await platform.read(path)
     if (markdown === null) return // The native app opened or focused another window.
     // Typing while the file was loading can make the blank window ineligible.
-    if (native && !initial && !replace && !isPristine()) {
+    if (!initial && !replace && !isPristine()) {
       await invoke('record_document', { path: filePath })
       await invoke('open_document', { path, reuseWindow: false })
       return
@@ -301,8 +300,8 @@ async function openDialog() {
   if (pickingFile) return
   pickingFile = true
   try {
-    const picked = await platform.pickFile()
-    if (picked) await openPath(picked.path, { replace: !native, content: picked.content })
+    const path = await platform.pickFile()
+    if (path) await openPath(path)
   } catch (err) {
     alert(`Could not open the file.\n\n${err}`)
   } finally {
@@ -324,9 +323,8 @@ async function writeTo(path: string): Promise<boolean> {
   try {
     let md = currentMarkdown()
     if (!md.endsWith('\n')) md += '\n'
-    const persisted = await platform.write(path, md)
-    if (!persisted) return false
-    if (native && path !== filePath) await invoke('record_document', { path })
+    await platform.write(path, md)
+    if (path !== filePath) await invoke('record_document', { path })
     filePath = path
     markClean()
     refresh()
@@ -381,7 +379,7 @@ async function insertImages(sources: ImageSource[], pos?: number) {
 
 /** "Apply above rules to online images": download images that came in with pasted web content. */
 async function localizeOnlineImages(urls: string[]) {
-  if (!native || !settings.imageApplyOnline || mode !== 'rich') return
+  if (!settings.imageApplyOnline || mode !== 'rich') return
   for (const url of new Set(urls)) {
     try {
       const local = await placeImage({ kind: 'url', url }, { settings, docPath: filePath, frontMatterFolder: frontMatterFolder(), ensureSaved })
@@ -395,7 +393,7 @@ async function localizeOnlineImages(urls: string[]) {
 async function insertImageDialog() {
   const picked = await platform.pickImages()
   if (!picked.length) return
-  await insertImages(picked.map((p): ImageSource => (typeof p === 'string' ? { kind: 'file', path: p } : { kind: 'data', data: p, name: p.name })))
+  await insertImages(picked.map((path): ImageSource => ({ kind: 'file', path })))
 }
 
 // ---------------------------------------------------------------------------
@@ -404,7 +402,6 @@ async function insertImageDialog() {
 
 async function exportPdf() {
   if (mode === 'source') setMode('rich')
-  if (!native) return window.print()
   const name = `${filePath ? stem(filePath) : 'Untitled'}.pdf`
   const path = await platform.pickPdfPath(filePath ? join(dirname(filePath), name) : name)
   if (!path) return
@@ -429,7 +426,7 @@ async function confirmClose(): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------------------
-// Commands (menu items in the app, keyboard shortcuts in the browser)
+// Commands (from the app's menus, the / menu and the title bar)
 // ---------------------------------------------------------------------------
 
 const ZOOM_KEY = 'mdl-zoom'
@@ -510,47 +507,27 @@ scroller.addEventListener('mousedown', (e) => {
   sourceEl.setSelectionRange(sourceEl.value.length, sourceEl.value.length)
 }, { capture: true })
 
-if (native) {
-  const win = getCurrentWebviewWindow()
-  const initialFile = window.__MDL_INITIAL_FILE__
-  const initialOpen = initialFile ? openPath(initialFile, { initial: true }) : Promise.resolve()
-  await win.listen<string>('menu', (e) => run(e.payload))
-  await win.listen('files-pending', () => takePendingFiles())
-  // Dropped Markdown files open; dropped images are inserted where they land.
-  await getCurrentWebview().onDragDropEvent(async (e) => {
-    if (e.payload.type !== 'drop') return
-    const images = e.payload.paths.filter((p) => IMAGE_EXT.test(p))
-    if (images.length) {
-      const { x, y } = e.payload.position
-      const pos = editor.posAtCoords(x / devicePixelRatio, y / devicePixelRatio) ?? undefined
-      await insertImages(images.map((path) => ({ kind: 'file', path })), pos)
-    }
-    for (const path of e.payload.paths) if (/\.(md|markdown|mdown|mkd|txt)$/i.test(path)) await openPath(path)
-  })
-  await win.onCloseRequested(async (e) => {
-    if (!(await confirmClose())) e.preventDefault()
-  })
-  await initialOpen
-  await takePendingFiles()
-} else {
-  // In the browser there is no native menu, so mirror its shortcuts here.
-  const shortcuts: Record<string, string> = {
-    'o': 'open', 's': 'save', 'S': 'save_as', '/': 'toggle_source',
-    '1': 'h1', '2': 'h2', '3': 'h3', '4': 'h4', '5': 'h5', '6': 'h6', '0': 'paragraph',
-    '+': 'zoom_in', '=': 'zoom_in', '-': 'zoom_out', 'e': 'code', 'X': 'strike', 'H': 'highlight', 'k': 'link',
-    'm': 'math_inline', 'B': 'math_block', ',': 'settings', 'I': 'image', 'L': 'toggle_sidebar', '!': 'outline',
+const win = getCurrentWebviewWindow()
+const initialFile = window.__MDL_INITIAL_FILE__
+const initialOpen = initialFile ? openPath(initialFile, { initial: true }) : Promise.resolve()
+await win.listen<string>('menu', (e) => run(e.payload))
+await win.listen('files-pending', () => takePendingFiles())
+// Dropped Markdown files open; dropped images are inserted where they land.
+await getCurrentWebview().onDragDropEvent(async (e) => {
+  if (e.payload.type !== 'drop') return
+  const images = e.payload.paths.filter((p) => IMAGE_EXT.test(p))
+  if (images.length) {
+    const { x, y } = e.payload.position
+    const pos = editor.posAtCoords(x / devicePixelRatio, y / devicePixelRatio) ?? undefined
+    await insertImages(images.map((path) => ({ kind: 'file', path })), pos)
   }
-  window.addEventListener('keydown', (e) => {
-    if (!(e.metaKey || e.ctrlKey) || e.altKey) return
-    const command = shortcuts[e.shiftKey ? e.key.toUpperCase() : e.key]
-    if (!command) return
-    e.preventDefault()
-    void run(command)
-  })
-  window.addEventListener('beforeunload', (e) => {
-    if (isDirty()) e.preventDefault()
-  })
-}
+  for (const path of e.payload.paths) if (/\.(md|markdown|mdown|mkd|txt)$/i.test(path)) await openPath(path)
+})
+await win.onCloseRequested(async (e) => {
+  if (!(await confirmClose())) e.preventDefault()
+})
+await initialOpen
+await takePendingFiles()
 
 async function takePendingFiles() {
   const paths = await invoke<string[]>('take_pending_files')

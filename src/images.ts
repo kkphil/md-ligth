@@ -5,7 +5,6 @@
  * are already on disk or online.
  */
 import { invoke } from '@tauri-apps/api/core'
-import { native } from './platform'
 import { basename, dirname, extname, isAbsolute, relative, resolve, stem } from './paths'
 import type { Settings } from './settings'
 
@@ -55,13 +54,6 @@ export function blobName(blob: Blob, name: string) {
   return !name || /^image\.\w+$/i.test(name) ? timestampName(ext) : name
 }
 
-const blobToDataUrl = (blob: Blob) => new Promise<string>((ok, fail) => {
-  const reader = new FileReader()
-  reader.onload = () => ok(reader.result as string)
-  reader.onerror = () => fail(reader.error)
-  reader.readAsDataURL(blob)
-})
-
 async function saveBlob(dir: string, data: Blob, name: string) {
   const bytes = new Uint8Array(await data.arrayBuffer())
   return invoke<string>('save_image', bytes, {
@@ -80,12 +72,6 @@ function linkTo(path: string, ctx: PlaceContext, docPath: string | null) {
  * the `src` to put into the Markdown, or null if nothing should be inserted.
  */
 export async function placeImage(source: ImageSource, ctx: PlaceContext): Promise<string | null> {
-  if (!native) {
-    // The browser build cannot write files; keep the image inline.
-    if (source.kind === 'data') return blobToDataUrl(source.data)
-    return source.kind === 'url' ? source.url : source.path
-  }
-
   const rule = folderRule(ctx.settings, ctx.frontMatterFolder)
   const applies = source.kind === 'data'
     || (source.kind === 'file' && ctx.settings.imageApplyLocal)

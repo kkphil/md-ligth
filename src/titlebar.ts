@@ -3,7 +3,6 @@
  * (click it to rename, move or – for an untitled document – save), and on the
  * right the word count, source mode, outline and sidebar buttons.
  */
-import { native } from './platform'
 import { basename, dirname, extname, join, stem } from './paths'
 import { folderName, workspace } from './workspace'
 
@@ -51,7 +50,7 @@ const statText = (stats: Stats, key: StatKey) => {
 
 export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
   const isMac = /Mac/.test(navigator.userAgent)
-  if (native && isMac) document.body.classList.add('mac-titlebar')
+  if (isMac) document.body.classList.add('mac-titlebar')
 
   bar.innerHTML = `
     <div class="tb-side tb-left" data-tauri-drag-region></div>

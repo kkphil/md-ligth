@@ -1,6 +1,5 @@
 /** The Settings sheet (⌘,). Every change applies immediately and is saved for all windows. */
 import { open } from '@tauri-apps/plugin-dialog'
-import { native } from './platform'
 import type { ImageAction, Settings } from './settings'
 
 const IMAGE_ACTIONS: [ImageAction, string][] = [
@@ -72,8 +71,6 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
   const field = <T extends HTMLElement>(name: string) => form.elements.namedItem(name) as T
   const output = form.querySelector('output')!
   const folderRow = form.querySelector<HTMLDivElement>('.folder')!
-  const browse = form.querySelector<HTMLButtonElement>('[data-act=browse]')!
-  if (!native) browse.hidden = true
 
   const fill = (s: Settings) => {
     for (const [key, value] of Object.entries(s)) {
