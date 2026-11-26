@@ -51,7 +51,7 @@ export interface EditorOptions {
   openLink: (href: string) => void
   /** A command picked from the `/` menu. */
   onCommand: (id: string) => void
-  /** Image files pasted or dropped (browser drop / clipboard bitmaps). */
+  /** Image files pasted from the clipboard (screenshots, copied images). */
   onImageFiles: (files: File[], pos: number) => void
   /** Pasted content brought along images from the web. */
   onPastedImageUrls: (urls: string[]) => void
@@ -251,7 +251,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     }
   })
 
-  // ⌘/Ctrl-click opens links; pasted/dropped images go through the image rules.
+  // ⌘/Ctrl-click opens links; pasted images go through the image rules.
   const interactions = $prose(() => new Plugin({
     key: new PluginKey('mdl-interactions'),
     props: {
@@ -272,14 +272,6 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
         if (!files.length || data?.getData('text/html') || data?.getData('text/plain')) return false
         event.preventDefault()
         opts.onImageFiles(files, view.state.selection.from)
-        return true
-      },
-      handleDrop(view, event) {
-        const files = imageFiles((event as DragEvent).dataTransfer?.files)
-        if (!files.length) return false
-        event.preventDefault()
-        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from
-        opts.onImageFiles(files, pos)
         return true
       },
       transformPasted(slice) {
