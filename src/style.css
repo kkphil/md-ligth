@@ -216,6 +216,7 @@ body {
 
 .ProseMirror table {
   border-collapse: collapse;
+  table-layout: auto;
   margin: 0 0 1.1em;
   width: auto;
   overflow: visible;
@@ -223,11 +224,13 @@ body {
 .ProseMirror th, .ProseMirror td {
   border: 1px solid var(--border);
   padding: 6px 12px;
-  min-width: 4em;
   vertical-align: top;
 }
 .ProseMirror th { background: var(--surface); font-weight: 600; text-align: left; }
-.ProseMirror td > p, .ProseMirror th > p { margin: 0; }
+.ProseMirror td > p, .ProseMirror th > p {
+  margin: 0;
+  min-width: 1ch; /* Reserve space for the caret inside an empty cell. */
+}
 .ProseMirror .selectedCell::after { background: var(--selection); }
 
 .ProseMirror del, .ProseMirror s { color: var(--muted); }
