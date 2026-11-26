@@ -218,7 +218,7 @@ body {
   border-collapse: collapse;
   margin: 0 0 1.1em;
   width: auto;
-  overflow: hidden;
+  overflow: visible;
 }
 .ProseMirror th, .ProseMirror td {
   border: 1px solid var(--border);

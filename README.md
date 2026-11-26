@@ -172,7 +172,7 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 | ⌥⌘B / ⌃M | Formelblock / Inline-Formel |
 | ⇧⌘I | Bild einfügen… |
 | ⇧⌘L / ⇧⌘1 | Seitenleiste / Gliederung |
-| ⌘= / ⌘- / ⇧⌘0 | Vergrößern / Verkleinern / Originalgröße |
+| ⌘+ / ⌘- / ⇧⌘0 | Vergrößern / Verkleinern / Originalgröße |
 | ⌘, | Einstellungen |
 
 ---
@@ -218,7 +218,9 @@ Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
 
 - **Öffnen:** per Doppelklick im Finder, „Öffnen mit“, ⌘O, Ziehen auf das
   Dock-Icon oder ins Fenster, oder über die Seitenleiste.
-- **Mehrere Dokumente:** Jedes Dokument hat ein eigenes Fenster (⌘N).
+- **Mehrere Dokumente:** Bereits geöffnete Dateien holen ihr Fenster nach
+  vorn. Weitere Dateien nutzen ein leeres Fenster oder öffnen ein neues.
+  Mit ⌘N öffnest du ein leeres Fenster.
 - **Ungespeicherte Änderungen** werden beim Schließen, beim Beenden und beim
   Wechsel zu einer anderen Datei abgefragt.
 - **Auto-Save** lässt sich in den Einstellungen einschalten.
@@ -234,8 +236,8 @@ Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
   Zeilen**. Die Kopfzeile zählt als erste Zeile. `3x5` und `/tabelle 3:5`
   gehen auch.
 - **Aus Spaltennamen:** `| Name | Alter |` + Enter.
-- **Größe ändern:** Steht der Cursor in einer Tabelle, erscheint darüber eine
-  Leiste:
+- **Größe ändern:** Steht der Cursor in einer Tabelle, erscheint eine Leiste
+  in der Nähe der Tabelle:
   - **+ Row / + Column:** Zeile darunter bzw. Spalte rechts einfügen
   - **− Row / − Column:** aktuelle Zeile bzw. Spalte löschen
   - **3 × 5 ▾:** Größe im Raster wählen oder Spalten und Zeilen genau eintippen.

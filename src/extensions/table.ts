@@ -234,14 +234,18 @@ export const tableToolbar = $prose(() => {
     label.textContent = `${cols} × ${rows}`
   }
   const closePicker = () => { picker.hidden = true }
+  const positionPicker = () => {
+    const rect = bar.querySelector('.size')!.getBoundingClientRect()
+    picker.style.left = `${Math.min(rect.left, window.innerWidth - picker.offsetWidth - 8)}px`
+    picker.style.top = `${rect.bottom + picker.offsetHeight + 6 <= window.innerHeight
+      ? rect.bottom + 6 : rect.top - picker.offsetHeight - 6}px`
+  }
   const openPicker = () => {
     picker.hidden = false
     highlight(current.cols, current.rows)
     ;(form.elements.namedItem('cols') as HTMLInputElement).value = String(current.cols)
     ;(form.elements.namedItem('rows') as HTMLInputElement).value = String(current.rows)
-    const r = bar.querySelector('.size')!.getBoundingClientRect()
-    picker.style.left = `${Math.min(r.left, window.innerWidth - picker.offsetWidth - 8)}px`
-    picker.style.top = `${r.bottom + 6}px`
+    positionPicker()
   }
 
   gridEl.addEventListener('mousemove', (e) => {
@@ -270,42 +274,67 @@ export const tableToolbar = $prose(() => {
     closePicker()
     tableAction(view, act as TableAction)
   })
-  document.addEventListener('mousedown', (e) => {
+  const dismissPicker = (e: MouseEvent) => {
     if (!picker.hidden && !picker.contains(e.target as Node) && !bar.contains(e.target as Node)) closePicker()
-  })
+  }
+
+  const hideToolbar = () => {
+    bar.hidden = true
+    closePicker()
+  }
 
   const position = () => {
     if (!view) return
     const ctx = view.hasFocus() || !picker.hidden || picker.contains(document.activeElement) ? tableAt(view.state) : null
-    if (!ctx) {
-      bar.hidden = true
-      closePicker()
-      return
-    }
+    if (!ctx) return hideToolbar()
     current = { cols: ctx.table.child(0).childCount, rows: ctx.table.childCount }
     bar.querySelector('.size')!.textContent = `${current.cols} × ${current.rows} ▾`
     bar.querySelector<HTMLButtonElement>('[data-act=remove_row]')!.disabled = ctx.row === 0 || current.rows <= 2
     bar.querySelector<HTMLButtonElement>('[data-act=remove_col]')!.disabled = current.cols <= 1
     const dom = view.nodeDOM(ctx.pos) as HTMLElement | null
     const table = dom?.querySelector('table') ?? dom
-    if (!table) return
-    bar.hidden = false
+    const viewport = view.dom.closest('#scroller')?.getBoundingClientRect()
+    if (!table || !viewport) return hideToolbar()
     const rect = table.getBoundingClientRect()
-    const top = Math.max(rect.top - bar.offsetHeight - 6, 46)
-    bar.style.left = `${Math.max(8, rect.left)}px`
-    bar.style.top = `${Math.min(top, rect.bottom - bar.offsetHeight)}px`
+    const caret = view.coordsAtPos(view.state.selection.head)
+    if (caret.bottom <= viewport.top || caret.top >= viewport.bottom) return hideToolbar()
+
+    bar.hidden = false
+    const gap = 6
+    const height = bar.offsetHeight
+    const minTop = viewport.top + gap
+    const maxTop = viewport.bottom - height - gap
+    // Prefer the outside of the table, then a spot inside it clear of the caret.
+    const top = [rect.top - height - gap, rect.bottom + gap, caret.top - height - gap, caret.bottom + gap]
+      .find((y) => y >= minTop && y <= maxTop && (y + height <= caret.top - gap || y >= caret.bottom + gap))
+    if (top === undefined) return hideToolbar()
+    bar.style.left = `${clamp(rect.left, 8, Math.max(8, window.innerWidth - bar.offsetWidth - 8))}px`
+    bar.style.top = `${top}px`
+    if (!picker.hidden) positionPicker()
   }
-  document.addEventListener('scroll', position, true)
-  window.addEventListener('resize', position)
 
   return new Plugin({
     key: new PluginKey('mdl-table-toolbar'),
     view(editorView) {
       view = editorView
       document.body.append(bar, picker)
+      document.addEventListener('mousedown', dismissPicker)
+      document.addEventListener('scroll', position, true)
+      window.addEventListener('resize', position)
+      const resizeObserver = new ResizeObserver(position)
+      resizeObserver.observe(editorView.dom)
       return {
         update: () => requestAnimationFrame(position),
-        destroy: () => { bar.remove(); picker.remove() },
+        destroy: () => {
+          view = null
+          hideToolbar()
+          resizeObserver.disconnect()
+          document.removeEventListener('mousedown', dismissPicker)
+          document.removeEventListener('scroll', position, true)
+          window.removeEventListener('resize', position)
+          bar.remove()
+          picker.remove()
+        },
       }
     },
     props: {

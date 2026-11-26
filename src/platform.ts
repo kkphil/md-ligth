@@ -9,9 +9,9 @@ import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 
 export const native = isTauri()
 
-export interface OpenedFile {
+interface PickedFile {
   path: string
-  content: string
+  content?: string
 }
 
 export type CloseChoice = 'save' | 'discard' | 'cancel'
@@ -52,7 +52,7 @@ function registerHandle(handle: FsHandle) {
   return key
 }
 
-function pickFileWithInput(): Promise<OpenedFile | null> {
+function pickFileWithInput(): Promise<PickedFile | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
@@ -76,11 +76,11 @@ function download(name: string, content: string) {
 // ---------------------------------------------------------------------------
 
 export const platform = {
-  async pickAndRead(): Promise<OpenedFile | null> {
+  async pickFile(): Promise<PickedFile | null> {
     if (native) {
       const path = await open({ multiple: false, directory: false, filters: MD_FILTERS })
       if (!path) return null
-      return { path, content: await this.read(path) }
+      return { path }
     }
     if (fsAccess) {
       try {
@@ -213,8 +213,8 @@ export const platform = {
     else window.open(href, '_blank', 'noopener')
   },
 
-  newWindow(path?: string) {
-    if (native) void invoke('new_window', { path: path ?? null })
+  newWindow() {
+    if (native) void invoke('new_window')
     else window.open(location.pathname, '_blank')
   },
 }

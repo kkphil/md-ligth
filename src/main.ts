@@ -140,7 +140,7 @@ const titlebar = createTitlebar($('titlebar'), {
 
 const sidebar = createSidebar($('sidebar'), {
   currentPath: () => filePath,
-  open: (path) => void switchTo(path),
+  open: (path) => void openPath(path, { replace: true }),
   headings,
   goToHeading,
   onLayoutChange: () => queueMicrotask(() => titlebar.refresh()),
@@ -241,28 +241,15 @@ function load(path: string, content: string) {
   noteFile(path)
 }
 
-/** Opens `path` in this window (from the sidebar), asking about unsaved changes first. */
-async function switchTo(path: string) {
-  if (path === filePath) return
-  if (isDirty()) {
-    const choice = await platform.askSaveChanges(fileName(filePath))
-    if (choice === 'cancel' || (choice === 'save' && !(await saveFile()))) return
-  }
-  try {
-    load(path, await platform.read(path))
-    if (mode === 'rich') editor.focus()
-  } catch (err) {
-    alert(`Could not open ${path}\n\n${err}`)
-  }
-}
-
 /** Title popover on a saved file: rename and/or move it. */
 async function moveTo(path: string): Promise<boolean> {
   if (!filePath || path === filePath) return true
   try {
-    await workspace.rename(filePath, path)
-    await workspace.renameRecent(filePath, path)
+    const oldPath = filePath
+    await workspace.rename(oldPath, path)
     filePath = path
+    if (native) await invoke('record_document', { path })
+    await workspace.renameRecent(oldPath, path)
     refresh()
     noteFile(path)
     void sidebar.refresh()
@@ -280,21 +267,47 @@ async function saveNewAt(path: string): Promise<boolean> {
   return writeTo(path)
 }
 
-/** Opens a file here if this window is an untouched blank document, otherwise in a new window. */
-async function openPath(path: string) {
-  if (!isPristine()) return platform.newWindow(path)
-  try {
-    load(path, await platform.read(path))
-  } catch (err) {
+let fileOpen = Promise.resolve()
+
+/** Serializes loads so that the same blank window is only reused once. */
+function openPath(path: string, { replace = false, initial = false, content }: {
+  replace?: boolean; initial?: boolean; content?: string
+} = {}) {
+  fileOpen = fileOpen.then(async () => {
+    if (path === filePath && content === undefined) return
+    if (replace && !(await confirmClose())) return
+    const markdown = native && !initial
+      ? await invoke<string | null>('open_document', { path, reuseWindow: replace || isPristine() })
+      : content ?? await platform.read(path)
+    if (markdown === null) return // The native app opened or focused another window.
+    // Typing while the file was loading can make the blank window ineligible.
+    if (native && !initial && !replace && !isPristine()) {
+      await invoke('record_document', { path: filePath })
+      await invoke('open_document', { path, reuseWindow: false })
+      return
+    }
+    load(path, markdown)
+    if (mode === 'rich') editor.focus()
+    else sourceEl.focus()
+  }).catch(async (err) => {
+    if (initial) await invoke('record_document', { path: null }).catch(console.error)
     alert(`Could not open ${path}\n\n${err}`)
-  }
+  })
+  return fileOpen
 }
 
+let pickingFile = false
 async function openDialog() {
-  const picked = await platform.pickAndRead()
-  if (!picked) return
-  if (isPristine()) load(picked.path, picked.content)
-  else platform.newWindow(picked.path)
+  if (pickingFile) return
+  pickingFile = true
+  try {
+    const picked = await platform.pickFile()
+    if (picked) await openPath(picked.path, { replace: !native, content: picked.content })
+  } catch (err) {
+    alert(`Could not open the file.\n\n${err}`)
+  } finally {
+    pickingFile = false
+  }
 }
 
 async function saveAs(): Promise<boolean> {
@@ -313,6 +326,7 @@ async function writeTo(path: string): Promise<boolean> {
     if (!md.endsWith('\n')) md += '\n'
     const persisted = await platform.write(path, md)
     if (!persisted) return false
+    if (native && path !== filePath) await invoke('record_document', { path })
     filePath = path
     markClean()
     refresh()
@@ -423,6 +437,7 @@ let zoom = Number(safeGet(ZOOM_KEY)) || 1
 applyZoom()
 function applyZoom() {
   document.documentElement.style.setProperty('--zoom', String(zoom))
+  if (mode === 'source') source.autosize(sourceEl)
   safeSet(ZOOM_KEY, String(zoom))
 }
 function safeGet(key: string) { try { return localStorage.getItem(key) } catch { return null } }
@@ -499,6 +514,8 @@ scroller.addEventListener('mousedown', (e) => {
 
 if (native) {
   const win = getCurrentWebviewWindow()
+  const initialFile = window.__MDL_INITIAL_FILE__
+  const initialOpen = initialFile ? openPath(initialFile, { initial: true }) : Promise.resolve()
   await win.listen<string>('menu', (e) => run(e.payload))
   await win.listen('files-pending', () => takePendingFiles())
   // Dropped Markdown files open; dropped images are inserted where they land.
@@ -515,14 +532,14 @@ if (native) {
   await win.onCloseRequested(async (e) => {
     if (!(await confirmClose())) e.preventDefault()
   })
-  if (window.__MDL_INITIAL_FILE__) await openPath(window.__MDL_INITIAL_FILE__)
+  await initialOpen
   await takePendingFiles()
 } else {
   // In the browser there is no native menu, so mirror its shortcuts here.
   const shortcuts: Record<string, string> = {
     'o': 'open', 's': 'save', 'S': 'save_as', '/': 'toggle_source',
     '1': 'h1', '2': 'h2', '3': 'h3', '4': 'h4', '5': 'h5', '6': 'h6', '0': 'paragraph',
-    '=': 'zoom_in', '-': 'zoom_out', 'e': 'code', 'X': 'strike', 'H': 'highlight', 'k': 'link',
+    '+': 'zoom_in', '=': 'zoom_in', '-': 'zoom_out', 'e': 'code', 'X': 'strike', 'H': 'highlight', 'k': 'link',
     'm': 'math_inline', 'B': 'math_block', ',': 'settings', 'I': 'image', 'L': 'toggle_sidebar', '!': 'outline',
   }
   window.addEventListener('keydown', (e) => {

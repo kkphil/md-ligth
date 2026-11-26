@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -18,9 +18,24 @@ use tauri_plugin_dialog::DialogExt;
 struct AppState {
     /// Files the OS asked us to open (Finder "Open With", drag onto the Dock icon, ...)
     /// that no window has picked up yet.
-    pending: Mutex<Vec<String>>,
+    pending: Mutex<HashMap<String, Vec<String>>>,
+    /// File identities by window label, including windows still loading.
+    documents: Mutex<HashMap<String, PathBuf>>,
     /// Labels of windows with unsaved changes, so quitting can ask about each one.
     dirty: Mutex<HashSet<String>>,
+}
+
+impl AppState {
+    /// Returns the existing owner, or reserves the path for `label`.
+    fn claim_document(&self, label: &str, path: &str) -> Option<String> {
+        let identity = document_identity(path);
+        let mut documents = self.documents.lock().unwrap();
+        if let Some((owner, _)) = documents.iter().find(|(_, path)| **path == identity) {
+            return Some(owner.clone());
+        }
+        documents.insert(label.into(), identity);
+        None
+    }
 }
 
 static WINDOW_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -47,13 +62,39 @@ fn write_file(path: String, contents: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn new_window(app: AppHandle, path: Option<String>) -> Result<(), String> {
-    open_window(&app, path).map(|_| ()).map_err(|e| e.to_string())
+async fn new_window(app: AppHandle) -> Result<(), String> {
+    open_window(&app, None).map_err(err)
 }
 
 #[tauri::command]
-fn take_pending_files(state: State<AppState>) -> Vec<String> {
-    std::mem::take(&mut *state.pending.lock().unwrap())
+async fn open_document(
+    window: WebviewWindow,
+    app: AppHandle,
+    path: String,
+    reuse_window: bool,
+) -> Result<Option<String>, String> {
+    if !reuse_window {
+        open_window(&app, Some(path)).map_err(err)?;
+        return Ok(None);
+    }
+    let content = std::fs::read_to_string(&path).map_err(err)?;
+    Ok(claim_document(&app, window.label(), &path).then_some(content))
+}
+
+#[tauri::command]
+fn record_document(window: WebviewWindow, state: State<AppState>, path: Option<String>) {
+    let identity = path.as_deref().map(document_identity);
+    let mut documents = state.documents.lock().unwrap();
+    if let Some(identity) = identity {
+        documents.insert(window.label().into(), identity);
+    } else {
+        documents.remove(window.label());
+    }
+}
+
+#[tauri::command]
+fn take_pending_files(window: WebviewWindow, state: State<AppState>) -> Vec<String> {
+    state.pending.lock().unwrap().remove(window.label()).unwrap_or_default()
 }
 
 #[tauri::command]
@@ -508,8 +549,34 @@ fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
         .find(|w| w.is_focused().unwrap_or(false))
 }
 
-fn open_window(app: &AppHandle, path: Option<String>) -> tauri::Result<WebviewWindow> {
+fn document_identity(path: &str) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(absolute(path)))
+}
+
+/// Reserves a document before loading or building a window. If there is already
+/// a window for it, bring that window forward instead.
+fn claim_document(app: &AppHandle, label: &str, path: &str) -> bool {
+    let Some(existing) = app.state::<AppState>().claim_document(label, path) else {
+        return true;
+    };
+    if let Some(window) = app.get_webview_window(&existing) {
+        activate_window(&window);
+    }
+    false
+}
+
+fn activate_window(window: &WebviewWindow) {
+    if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+    }
+    let _ = window.set_focus();
+}
+
+fn open_window(app: &AppHandle, path: Option<String>) -> tauri::Result<()> {
     let label = format!("doc-{}", WINDOW_COUNTER.fetch_add(1, Ordering::SeqCst));
+    if path.as_deref().is_some_and(|path| !claim_document(app, &label, path)) {
+        return Ok(());
+    }
     let init = format!(
         "window.__MDL_INITIAL_FILE__ = {};",
         serde_json::to_string(&path).unwrap_or_else(|_| "null".into())
@@ -539,10 +606,11 @@ fn open_window(app: &AppHandle, path: Option<String>) -> tauri::Result<WebviewWi
         None => builder.center(),
     };
 
-    builder.build()
+    builder.build().map(|_| ()).inspect_err(|_| {
+        app.state::<AppState>().documents.lock().unwrap().remove(&label);
+    })
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 /// Hands files to an existing window (it loads them in place if it is still empty,
 /// otherwise opens new windows), or opens a window per file if there is none.
 fn open_files(app: &AppHandle, paths: Vec<String>) {
@@ -552,8 +620,9 @@ fn open_files(app: &AppHandle, paths: Vec<String>) {
     let target = focused_window(app).or_else(|| app.webview_windows().into_values().next());
     match target {
         Some(window) => {
-            app.state::<AppState>().pending.lock().unwrap().extend(paths);
-            let _ = window.set_focus();
+            app.state::<AppState>().pending.lock().unwrap()
+                .entry(window.label().into()).or_default().extend(paths);
+            activate_window(&window);
             let _ = app.emit_to(window.label(), "files-pending", ());
         }
         None => {
@@ -593,6 +662,9 @@ fn absolute(path: &str) -> String {
 // ---------------------------------------------------------------------------
 // Menu
 // ---------------------------------------------------------------------------
+
+const VIEW_MENU: &str = "View";
+const ZOOM_IN: &str = "Zoom In";
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, text: &str, accel: Option<&str>| MenuItem::with_id(app, id, text, true, accel);
@@ -660,13 +732,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item("image", "Image…", Some("CmdOrCtrl+Shift+I"))?)
         .build()?;
 
-    let view = SubmenuBuilder::new(app, "View")
+    let zoom_shortcut = if cfg!(target_os = "macos") { None } else { Some("CmdOrCtrl+=") };
+    let view = SubmenuBuilder::new(app, VIEW_MENU)
         .item(&item("toggle_sidebar", "Sidebar", Some("CmdOrCtrl+Shift+L"))?)
         .item(&item("outline", "Outline", Some("CmdOrCtrl+Shift+1"))?)
         .separator()
         .item(&item("toggle_source", "Source Code Mode", Some("CmdOrCtrl+/"))?)
         .separator()
-        .item(&item("zoom_in", "Zoom In", Some("CmdOrCtrl+="))?)
+        .item(&item("zoom_in", ZOOM_IN, zoom_shortcut)?)
         .item(&item("zoom_out", "Zoom Out", Some("CmdOrCtrl+-"))?)
         .item(&item("zoom_reset", "Actual Size", Some("CmdOrCtrl+Shift+0"))?)
         .separator()
@@ -701,6 +774,26 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             .build()?,
     );
     menu.items(&[&file, &edit, &paragraph, &format, &view, &window]).build()
+}
+
+#[cfg(target_os = "macos")]
+fn set_zoom_shortcut() {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSEventModifierFlags};
+    use objc2_foundation::NSString;
+
+    // Tauri's menu accelerator takes a physical key code. AppKit lets us bind
+    // the actual '+' character regardless of where it is on the keyboard.
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    let item = app.mainMenu()
+        .and_then(|menu| menu.itemWithTitle(&NSString::from_str(VIEW_MENU)))
+        .and_then(|item| item.submenu())
+        .and_then(|menu| menu.itemWithTitle(&NSString::from_str(ZOOM_IN)));
+    if let Some(item) = item {
+        item.setKeyEquivalent(&NSString::from_str("+"));
+        item.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
+    }
 }
 
 fn handle_menu(app: &AppHandle, event: MenuEvent) {
@@ -746,6 +839,8 @@ pub fn run() {
             read_file,
             write_file,
             new_window,
+            open_document,
+            record_document,
             take_pending_files,
             set_dirty,
             continue_quit,
@@ -773,6 +868,7 @@ pub fn run() {
                 .map(|a| absolute(&a))
                 .collect();
             if files.is_empty() {
+                #[cfg(not(target_os = "macos"))]
                 open_window(app.handle(), None)?;
             } else {
                 for file in files {
@@ -781,12 +877,6 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event {
-                let state = window.state::<AppState>();
-                state.dirty.lock().unwrap().remove(window.label());
-            }
-        })
         .build(tauri::generate_context!())
         .expect("error while building md-light");
 
@@ -794,8 +884,22 @@ pub fn run() {
 }
 
 fn handle_run_event(app: &AppHandle, event: RunEvent) {
+    if let RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } = &event {
+        let state = app.state::<AppState>();
+        state.dirty.lock().unwrap().remove(label);
+        state.documents.lock().unwrap().remove(label);
+        let pending = state.pending.lock().unwrap().remove(label);
+        if let Some(paths) = pending {
+            open_files(app, paths);
+        }
+    }
     #[cfg(target_os = "macos")]
     match event {
+        RunEvent::Ready => set_zoom_shortcut(),
+        // macOS delivers queued Finder opens before the first MainEventsCleared.
+        RunEvent::MainEventsCleared if WINDOW_COUNTER.load(Ordering::SeqCst) == 0 => {
+            let _ = open_window(app, None);
+        }
         RunEvent::Opened { urls } => {
             let paths = urls
                 .into_iter()
@@ -804,8 +908,10 @@ fn handle_run_event(app: &AppHandle, event: RunEvent) {
                 .collect();
             open_files(app, paths);
         }
-        RunEvent::Reopen { has_visible_windows, .. } => {
-            if !has_visible_windows {
+        RunEvent::Reopen { has_visible_windows: false, .. } => {
+            if let Some(window) = app.webview_windows().into_values().next() {
+                activate_window(&window);
+            } else if WINDOW_COUNTER.load(Ordering::SeqCst) != 0 {
                 let _ = open_window(app, None);
             }
         }
@@ -813,13 +919,24 @@ fn handle_run_event(app: &AppHandle, event: RunEvent) {
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
         _ => {}
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (app, event);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuses_the_window_for_an_alternate_path_to_the_same_document() {
+        let path = std::fs::canonicalize(file!()).unwrap();
+        let alternate_path = path.parent().unwrap().join("..").join("src").join("lib.rs");
+        let state = AppState::default();
+        assert_eq!(state.claim_document("first", path.to_str().unwrap()), None);
+        assert_eq!(
+            state.claim_document("second", alternate_path.to_str().unwrap()),
+            Some("first".into()),
+        );
+        assert_eq!(state.documents.lock().unwrap().len(), 1);
+    }
 
     #[test]
     fn decodes_percent_escapes() {
