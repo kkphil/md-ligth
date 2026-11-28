@@ -6,6 +6,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
 import { basename, dirname } from './paths'
+import { lectureNaming, type LectureSettings } from './lectures'
 
 export interface DirEntry { name: string; path: string; dir: boolean }
 
@@ -22,8 +23,8 @@ export const workspace = {
   },
 
   /** Creates an empty Markdown file (never overwrites) and returns its path. */
-  async createFile(dir: string, name: string): Promise<string> {
-    return invoke<string>('create_file', { dir, name })
+  async createFile(dir: string, name: string, reuseExisting = false): Promise<string> {
+    return invoke<string>('create_file', { dir, name, reuseExisting })
   },
 
   async rename(from: string, to: string): Promise<void> {
@@ -66,17 +67,13 @@ export const workspace = {
   },
 }
 
-/** The lecture note for a day, in the VL_YY_MM_DD scheme: `VL_26_11_28` (without `.md`). */
-export function lectureName(date = new Date()) {
-  const two = (n: number) => String(n).padStart(2, '0')
-  return `VL_${two(date.getFullYear() % 100)}_${two(date.getMonth() + 1)}_${two(date.getDate())}`
-}
-
 /** Today's lecture note in `dir`: the existing file, or a new empty one. */
-export async function todaysLecture(dir: string): Promise<string> {
-  const name = `${lectureName()}.md`.toLowerCase()
-  const existing = (await workspace.listDir(dir)).find((e) => !e.dir && e.name.toLowerCase() === name)
-  return existing?.path ?? workspace.createFile(dir, lectureName())
+export async function todaysLecture(dir: string, settings: LectureSettings): Promise<string> {
+  const { filename, match } = lectureNaming(settings, folderName(dir))
+  const files = (await workspace.listDir(dir)).filter((entry) => !entry.dir)
+  const exact = files.find((entry) => entry.name.toLowerCase() === filename.toLowerCase())
+  const alternate = match && files.find((entry) => match.test(entry.name))
+  return exact?.path ?? alternate?.path ?? workspace.createFile(dir, filename, true)
 }
 
 export const folderName = (dir: string) => basename(dir) || dir

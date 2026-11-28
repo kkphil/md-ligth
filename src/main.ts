@@ -66,12 +66,14 @@ const editor = await createEditor(editorEl, {
 })
 
 function applySettings(next: Settings) {
+  const lectureChanged = next.lectureTemplate !== settings.lectureTemplate || next.lectureRegex !== settings.lectureRegex
   settings = next
   applyAppearance(settings)
   setReplacements(settings.replacements)
   editor.setSpellcheck(settings.spellcheck)
   sourceEl.spellcheck = settings.spellcheck
   settingsDialog.refresh()
+  if (lectureChanged) void sidebar.refresh().catch(console.error)
   scheduleRefresh()
 }
 const settingsDialog = createSettingsDialog(() => settings, (next) => {
@@ -157,6 +159,7 @@ const sidebar = createSidebar($('sidebar'), {
   currentPath: () => filePath,
   open: openFromList,
   trash: isMac ? trashFromSidebar : undefined,
+  lectureSettings: () => settings,
   headings,
   goToHeading,
   onLayoutChange: () => queueMicrotask(() => titlebar.refresh()),

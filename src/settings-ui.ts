@@ -1,6 +1,7 @@
 /** The Settings sheet (⌘,). Every change applies immediately and is saved for all windows. */
 import { open } from '@tauri-apps/plugin-dialog'
 import { isMac } from './platform'
+import { DEFAULT_LECTURE_TEMPLATE, lectureNaming } from './lectures'
 import { DEFAULT_REPLACEMENTS, type ImageAction, type Replacement, type Settings } from './settings'
 
 const IMAGE_ACTIONS: [ImageAction, string][] = [
@@ -28,6 +29,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
         <button type="button" data-section="editor" aria-pressed="false">Editor</button>
         <button type="button" data-section="replacements" aria-pressed="false">Replacements</button>
         <button type="button" data-section="images" aria-pressed="false">Images</button>
+        <button type="button" data-section="lectures" aria-pressed="false">Lectures</button>
       </nav>
 
       <section data-panel="general">
@@ -118,6 +120,17 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
         <label class="check"><input type="checkbox" name="imageApplyOnline"> Apply above rules to online images</label>
         <label class="check"><input type="checkbox" name="imageRelative"> Use relative path if possible</label>
       </section>
+      <section data-panel="lectures" hidden>
+        <h3>Today’s Lecture</h3>
+        <div class="lecture-fields">
+          <label>File name template<input type="text" name="lectureTemplate" spellcheck="false" autocomplete="off" autocorrect="off"></label>
+          <p class="hint">Use <code>{YYYY}</code>, <code>{YY}</code>, <code>{MM}</code>, <code>{DD}</code> and <code>{course}</code> for the folder name.</p>
+          <label>Match an existing note <small>Optional regex</small><input type="text" name="lectureRegex" spellcheck="false" autocomplete="off" autocorrect="off" placeholder="VL_{YY}_{MM}_{DD}(?:_.*)?\.md"></label>
+          <p class="hint">Include the date placeholders to find alternate names for today. If there is no match, the template is used.</p>
+          <p class="lecture-preview" role="status"></p>
+          <button type="button" data-act="lecture-reset">Restore Defaults</button>
+        </div>
+      </section>
     </form>`
   document.body.append(dialog)
 
@@ -127,6 +140,29 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
   const lineSpacingOutput = form.querySelector('[data-value=lineSpacing]')!
   const folderRow = form.querySelector<HTMLDivElement>('.folder')!
   const replRows = form.querySelector<HTMLDivElement>('.repl-rows')!
+  const lectureTemplate = field<HTMLInputElement>('lectureTemplate')
+  const lectureRegex = field<HTMLInputElement>('lectureRegex')
+  const lecturePreview = form.querySelector<HTMLParagraphElement>('.lecture-preview')!
+  let lectureDraft = false
+
+  function previewLecture(save = false) {
+    const naming = { lectureTemplate: lectureTemplate.value.trim(), lectureRegex: lectureRegex.value.trim() }
+    try {
+      const { filename } = lectureNaming(naming, 'Course')
+      lecturePreview.textContent = `Preview · ${filename}`
+      lecturePreview.classList.remove('error')
+      if (save) {
+        lectureDraft = false
+        const current = getSettings()
+        if (current.lectureTemplate !== naming.lectureTemplate || current.lectureRegex !== naming.lectureRegex) {
+          onChange({ ...current, ...naming })
+        }
+      }
+    } catch (error) {
+      lecturePreview.textContent = error instanceof Error ? error.message : String(error)
+      lecturePreview.classList.add('error')
+    }
+  }
 
   const sections = Array.from(form.querySelectorAll<HTMLButtonElement>('[data-section]'))
   const panels = Array.from(form.querySelectorAll<HTMLElement>('[data-panel]'))
@@ -169,6 +205,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     for (const [key, value] of Object.entries(s)) {
       const el = field<HTMLInputElement>(key)
       if (!el) continue
+      if (lectureDraft && (el === lectureTemplate || el === lectureRegex)) continue
       if (el.type === 'checkbox') el.checked = Boolean(value)
       else el.value = String(value)
     }
@@ -177,6 +214,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     field<HTMLSelectElement>('autoSaveDelay').disabled = !s.autoSave
     folderRow.hidden = s.imageAction !== 'custom'
     fillReplacements(s.replacements)
+    previewLecture()
   }
 
   const read = (): Settings => ({
@@ -208,6 +246,11 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
   form.addEventListener('input', (e) => {
     // Don't save half-typed folder paths or replacements on every keystroke (they save on change).
     const target = e.target as HTMLElement
+    if (target === lectureTemplate || target === lectureRegex) {
+      lectureDraft = true
+      previewLecture()
+      return
+    }
     if (target.getAttribute('name') === 'imageFolder' || target.closest('.repl-rows')) return
     commit()
   })
@@ -218,7 +261,10 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     e.preventDefault()
     target.blur()
   })
-  form.addEventListener('change', commit)
+  form.addEventListener('change', (event) => {
+    if (event.target === lectureTemplate || event.target === lectureRegex) previewLecture(true)
+    else commit()
+  })
 
   form.addEventListener('click', async (e) => {
     const act = (e.target as HTMLElement).dataset.act
@@ -232,6 +278,10 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     } else if (act === 'repl-reset') {
       replRows.replaceChildren(...DEFAULT_REPLACEMENTS.map(replRow))
       commit()
+    } else if (act === 'lecture-reset') {
+      lectureTemplate.value = DEFAULT_LECTURE_TEMPLATE
+      lectureRegex.value = ''
+      previewLecture(true)
     } else if (act === 'clear') {
       field<HTMLInputElement>('imageFolder').value = './_assets'
       commit()
@@ -247,6 +297,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
 
   return {
     open() {
+      if (!dialog.open) lectureDraft = false
       fill(getSettings())
       if (!dialog.open) dialog.showModal()
     },

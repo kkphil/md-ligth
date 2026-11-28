@@ -1,6 +1,7 @@
 /** User preferences, shared by all windows (a JSON file in the app's config folder). */
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { DEFAULT_LECTURE_TEMPLATE, lectureNaming, type LectureSettings } from './lectures'
 
 export type ImageAction = 'none' | 'current' | 'assets' | 'custom'
 
@@ -20,7 +21,7 @@ export const DEFAULT_REPLACEMENTS: Replacement[] = [
   { from: '+-', to: '±' },
 ]
 
-export interface Settings {
+export interface Settings extends LectureSettings {
   theme: 'system' | 'light' | 'dark'
   fontSize: number
   lineSpacing: number
@@ -60,6 +61,8 @@ export const DEFAULT_SETTINGS: Settings = {
   imageApplyOnline: false,
   imageRelative: true,
   replacements: DEFAULT_REPLACEMENTS,
+  lectureTemplate: DEFAULT_LECTURE_TEMPLATE,
+  lectureRegex: '',
 }
 
 const isReplacement = (r: unknown): r is Replacement =>
@@ -75,6 +78,10 @@ function withDefaults(raw: unknown): Settings {
   if (![1000, 1500, 3000, 5000, 10000].includes(merged.autoSaveDelay)) merged.autoSaveDelay = DEFAULT_SETTINGS.autoSaveDelay
   if (typeof merged.restoreSession !== 'boolean') merged.restoreSession = true
   if (typeof merged.cleanPdfPaste !== 'boolean') merged.cleanPdfPaste = true
+  try { lectureNaming(merged, 'Course') } catch {
+    merged.lectureTemplate = DEFAULT_LECTURE_TEMPLATE
+    merged.lectureRegex = ''
+  }
   return merged
 }
 

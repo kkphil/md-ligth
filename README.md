@@ -171,7 +171,7 @@ rückgängig.
 | ⇧⌘P | Befehlspalette: alle Befehle und Dateien durchsuchen |
 | ⌘N / ⌘O | Neues Fenster / Datei öffnen |
 | ⌥⌘P | Dateien aus Recent und angehefteten Ordnern schnell öffnen |
-| ⌘T | Heutige Vorlesung (`VL_JJ_MM_TT.md`) öffnen oder anlegen |
+| ⌘T | Heutige Vorlesung öffnen oder anlegen |
 | ⌘S / ⇧⌘S | Speichern / Speichern unter |
 | ⌘F | Im Dokument suchen und ersetzen, ↩ / ⇧↩ zum nächsten / vorherigen Treffer |
 | ⌥⌘V | Text mit seinen ursprünglichen Zeilenumbrüchen einfügen |
@@ -222,6 +222,7 @@ Die Seitenleiste hat zwei Bereiche:
   - **Kalender-Symbol** am Ordner öffnet die heutige Vorlesung, zum Beispiel
     `VL_26_11_28.md`. Gibt es die Datei noch nicht, wird sie angelegt. Dasselbe
     macht **File → Today’s Lecture** (⌘T) für den Ordner der offenen Datei.
+    Unter **Settings → Lectures** kannst du das Dateinamensschema ändern.
   - **+** am Ordner legt dort sofort eine neue Datei an: Name tippen, Enter.
   - **×** entfernt den Ordner aus der Seitenleiste. Auf der Festplatte wird nichts gelöscht.
 
@@ -353,6 +354,7 @@ Finder“ die Datei.
 | Editor | Rechtschreibprüfung, Auto-Save mit Verzögerung, Zeilenumbrüche beim Einfügen bereinigen |
 | Zeichen-Kürzel | Tabelle „Type → Replace with“: Einträge hinzufügen, ändern, löschen, *Restore Defaults* |
 | Bilder | Regeln für eingefügte Bilder (siehe [Bilder](#bilder)) |
+| Vorlesungen | Dateinamensvorlage mit `{YYYY}`, `{YY}`, `{MM}`, `{DD}` und `{course}`, optionaler Regex für vorhandene Notizen |
 
 ---
 

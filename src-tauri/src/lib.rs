@@ -469,7 +469,7 @@ async fn quick_open_files(app: AppHandle) -> Result<Vec<String>, String> {
 
 /// Creates an empty `name` (adds `.md`, never overwrites: `Untitled-1.md` …) in `dir`.
 #[tauri::command]
-async fn create_file(dir: String, name: String) -> Result<String, String> {
+async fn create_file(dir: String, name: String, reuse_existing: Option<bool>) -> Result<String, String> {
     let dir = PathBuf::from(dir);
     std::fs::create_dir_all(&dir).map_err(err)?;
     let name = name.trim().trim_matches(|c| c == '/' || c == '\\');
@@ -479,11 +479,17 @@ async fn create_file(dir: String, name: String) -> Result<String, String> {
     let mut n = 0;
     loop {
         let candidate = if n == 0 { dir.join(&name) } else { dir.join(format!("{stem}-{n}{ext}")) };
-        if !candidate.exists() {
-            std::fs::write(&candidate, "").map_err(err)?;
-            return Ok(candidate.to_string_lossy().into_owned());
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(_) => return Ok(candidate.to_string_lossy().into_owned()),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if reuse_existing == Some(true) {
+                    if candidate.is_file() { return Ok(candidate.to_string_lossy().into_owned()); }
+                    return Err("A folder already has the proposed file name.".into());
+                }
+                n += 1;
+            }
+            Err(error) => return Err(err(error)),
         }
-        n += 1;
     }
 }
 
@@ -1317,8 +1323,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let d = dir.to_string_lossy().to_string();
         use tauri::async_runtime::block_on as block;
-        let a = block(create_file(d.clone(), "Notes".into())).unwrap();
-        let b = block(create_file(d.clone(), "Notes".into())).unwrap();
+        let a = block(create_file(d.clone(), "Notes".into(), None)).unwrap();
+        assert_eq!(block(create_file(d.clone(), "Notes".into(), Some(true))).unwrap(), a);
+        let b = block(create_file(d.clone(), "Notes".into(), None)).unwrap();
         assert!(a.ends_with("Notes.md") && b.ends_with("Notes-1.md"), "{a} {b}");
         std::fs::create_dir_all(dir.join("Sub")).unwrap();
         std::fs::create_dir_all(dir.join(".hidden")).unwrap();

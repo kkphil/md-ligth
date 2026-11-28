@@ -4,7 +4,8 @@
  * there), plus an outline of the open document.
  */
 import { dirname, stem } from './paths'
-import { type DirEntry, folderName, lectureName, todaysLecture, workspace } from './workspace'
+import { type DirEntry, folderName, todaysLecture, workspace } from './workspace'
+import { lectureNaming, type LectureSettings } from './lectures'
 
 export interface Heading { level: number; text: string; pos: number }
 
@@ -12,6 +13,7 @@ export interface SidebarHooks {
   currentPath(): string | null
   open(path: string): void
   trash?(path: string): Promise<void>
+  lectureSettings(): LectureSettings
   headings(): Heading[]
   goToHeading(h: Heading): void
   onLayoutChange(): void
@@ -147,7 +149,11 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     const current = hooks.currentPath()
     const head = row(depth, `sb-folder${open ? ' open' : ''}${top ? ' top' : ''}`,
       `<span class="sb-chevron">${icons.chevron}</span><span class="sb-icon">${icons.folder}</span><span class="sb-name"></span>
-       <span class="sb-actions"><button type="button" data-act="today" title="Today’s lecture (${lectureName()}.md)">${icons.today}</button><button type="button" data-act="new" title="New file in this folder">+</button>${top ? '<button type="button" data-act="remove" title="Remove from sidebar (the folder stays on disk)">×</button>' : ''}</span>`)
+       <span class="sb-actions"><button type="button" data-act="today" title="Today’s lecture">${icons.today}</button><button type="button" data-act="new" title="New file in this folder">+</button>${top ? '<button type="button" data-act="remove" title="Remove from sidebar (the folder stays on disk)">×</button>' : ''}</span>`)
+    try {
+      const { filename } = lectureNaming(hooks.lectureSettings(), folderName(dir))
+      head.querySelector<HTMLButtonElement>('[data-act=today]')!.title = `Today’s lecture (${filename})`
+    } catch { /* The action displays a naming error if used. */ }
     head.querySelector('.sb-name')!.textContent = folderName(dir)
     head.title = dir
     head.addEventListener('click', async (e) => {
@@ -280,10 +286,10 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     else await refresh()
   }
 
-  /** Opens today's lecture note in `dir` (`VL_YY_MM_DD.md`), creating it if needed. */
+  /** Opens today's lecture note in `dir`, creating it if needed. */
   async function openToday(dir: string) {
     try {
-      const path = await todaysLecture(dir)
+      const path = await todaysLecture(dir, hooks.lectureSettings())
       expanded.add(dir)
       save()
       await load(dir)
