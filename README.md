@@ -86,6 +86,12 @@ Ab dann öffnet ein Doppelklick auf jede Markdown-Datei md-light.
 
 ### Aktualisieren
 
+Unter **Settings → Updates** kannst du auf GitHub nach einem neueren Stand
+suchen, ihn mit den installierten Entwicklungswerkzeugen bauen und mit
+**Restart and Install** übernehmen. Dabei gelten die üblichen Speicherabfragen.
+
+Alternativ funktioniert die Aktualisierung im Terminal:
+
 ```bash
 cd md-ligth
 git pull

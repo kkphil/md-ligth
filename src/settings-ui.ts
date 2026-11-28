@@ -3,6 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { isMac } from './platform'
 import { DEFAULT_LECTURE_TEMPLATE, lectureNaming } from './lectures'
 import { DEFAULT_REPLACEMENTS, type ImageAction, type Replacement, type Settings } from './settings'
+import { createUpdatesPanel } from './updates'
 
 const IMAGE_ACTIONS: [ImageAction, string][] = [
   ['none', 'No special operation'],
@@ -30,6 +31,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
         <button type="button" data-section="replacements" aria-pressed="false">Replacements</button>
         <button type="button" data-section="images" aria-pressed="false">Images</button>
         <button type="button" data-section="lectures" aria-pressed="false">Lectures</button>
+        ${isMac ? '<button type="button" data-section="updates" aria-pressed="false">Updates</button>' : ''}
       </nav>
 
       <section data-panel="general">
@@ -131,6 +133,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
           <button type="button" data-act="lecture-reset">Restore Defaults</button>
         </div>
       </section>
+      ${isMac ? '<section data-panel="updates" hidden></section>' : ''}
     </form>`
   document.body.append(dialog)
 
@@ -143,6 +146,8 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
   const lectureTemplate = field<HTMLInputElement>('lectureTemplate')
   const lectureRegex = field<HTMLInputElement>('lectureRegex')
   const lecturePreview = form.querySelector<HTMLParagraphElement>('.lecture-preview')!
+  const updatePanel = form.querySelector<HTMLElement>('[data-panel=updates]')
+  const updates = updatePanel ? createUpdatesPanel(updatePanel, () => dialog.close()) : null
   let lectureDraft = false
 
   function previewLecture(save = false) {
@@ -170,6 +175,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     for (const item of sections) item.setAttribute('aria-pressed', String(item === button))
     for (const panel of panels) panel.hidden = panel.dataset.panel !== button.dataset.section
     dialog.scrollTop = 0
+    if (button.dataset.section === 'updates') void updates?.refresh()
   })
 
   // ---- text replacements: rows of two inputs, read back in `read()`
@@ -300,6 +306,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
       if (!dialog.open) lectureDraft = false
       fill(getSettings())
       if (!dialog.open) dialog.showModal()
+      if (updatePanel && !updatePanel.hidden) void updates?.refresh()
     },
     /** Another window changed the settings. */
     refresh() { if (dialog.open) fill(getSettings()) },

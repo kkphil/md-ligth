@@ -537,6 +537,13 @@ dialog.settings::backdrop { background: rgba(0, 0, 0, 0.25); }
 .lecture-preview { margin: 12px 0; overflow-wrap: anywhere; }
 .lecture-preview.error { color: var(--tok-tag); }
 .lecture-fields button { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: inherit; padding: 4px 8px; font: inherit; }
+.update-installed { color: var(--muted); font-variant-numeric: tabular-nums; }
+.update-status { margin: 12px 0; }
+.update-error { max-height: 150px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tok-tag); font: 12px var(--font-mono); }
+.update-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.update-actions button { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: inherit; padding: 5px 9px; font: inherit; }
+.update-actions button[data-update=install] { color: var(--accent); font-weight: 600; }
+.update-actions button:disabled { opacity: .55; }
 .settings h3 { font-size: 13px; margin: 0 0 10px; }
 .settings h3 small { font-weight: 500; color: var(--muted); margin-left: 6px; }
 .settings .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }

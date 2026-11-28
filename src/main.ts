@@ -739,8 +739,9 @@ async function run(command: string) {
       // Sent by the app when quitting with unsaved documents, one window at a time.
       if (await confirmClose()) {
         await recordSessionView()
-        await invoke('set_dirty', { dirty: false })
         await invoke('continue_quit')
+      } else {
+        await invoke('cancel_quit')
       }
       return
     }
@@ -776,6 +777,7 @@ scroller.addEventListener('mousedown', (e) => {
 }, { capture: true })
 
 const win = getCurrentWebviewWindow()
+await win.listen<string>('update-failed', (e) => toast(`Update could not be installed: ${e.payload}`))
 await win.listen<string[]>('files-trashed', (e) => onFilesTrashed(e.payload))
 const initialFile = window.__MDL_INITIAL_FILE__
 const restoredView = window.__MDL_RESTORED_VIEW__

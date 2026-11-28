@@ -14,6 +14,8 @@ use tauri::{
 };
 use tauri_plugin_dialog::DialogExt;
 
+mod updates;
+
 /// Shared between all editor windows.
 #[derive(Default)]
 struct AppState {
@@ -24,6 +26,7 @@ struct AppState {
     documents: Mutex<HashMap<String, OpenDocument>>,
     /// Labels of windows with unsaved changes, so quitting can ask about each one.
     dirty: Mutex<HashSet<String>>,
+    quit_reviewed: Mutex<HashSet<String>>,
     quitting: AtomicBool,
 }
 
@@ -230,10 +233,17 @@ fn set_dirty(window: Window, state: State<AppState>, dirty: bool) {
     }
 }
 
-/// Called by a window after it handled its part of a quit (saved or discarded).
+/// Marks a window as reviewed for this quit attempt while retaining its dirty state.
 #[tauri::command]
-fn continue_quit(app: AppHandle) {
+fn continue_quit(window: Window, app: AppHandle) {
+    app.state::<AppState>().quit_reviewed.lock().unwrap().insert(window.label().into());
     request_quit(&app);
+}
+
+#[tauri::command]
+fn cancel_quit(app: AppHandle) {
+    app.state::<AppState>().quit_reviewed.lock().unwrap().clear();
+    updates::cancel_restart(&app);
 }
 
 // ---------------------------------------------------------------------------
@@ -931,7 +941,8 @@ fn request_quit(app: &AppHandle) {
     let state = app.state::<AppState>();
     let next = {
         let dirty = state.dirty.lock().unwrap();
-        dirty.iter().find_map(|label| app.get_webview_window(label))
+        let reviewed = state.quit_reviewed.lock().unwrap();
+        dirty.iter().filter(|label| !reviewed.contains(*label)).find_map(|label| app.get_webview_window(label))
     };
     match next {
         Some(window) => {
@@ -939,6 +950,11 @@ fn request_quit(app: &AppHandle) {
             let _ = app.emit_to(window.label(), "menu", "quit");
         }
         None => {
+            if let Err(error) = updates::install_on_exit(app) {
+                cancel_quit(app.clone());
+                let _ = app.emit("update-failed", error);
+                return;
+            }
             state.quitting.store(true, Ordering::SeqCst);
             let _ = write_session(app, &state.documents.lock().unwrap());
             app.exit(0);
@@ -1108,6 +1124,7 @@ fn set_zoom_shortcut() {
 fn handle_menu(app: &AppHandle, event: MenuEvent) {
     let id = event.id().as_ref();
     if id == "quit" {
+        app.state::<AppState>().quit_reviewed.lock().unwrap().clear();
         if let Some(window) = focused_window(app) {
             let _ = app.emit_to(window.label(), "menu", "quit");
             return;
@@ -1146,6 +1163,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .manage(updates::Updates::default())
         .menu(build_menu)
         .on_menu_event(handle_menu)
         .invoke_handler(tauri::generate_handler![
@@ -1160,6 +1178,11 @@ pub fn run() {
             take_pending_files,
             set_dirty,
             continue_quit,
+            cancel_quit,
+            updates::update_status,
+            updates::check_update,
+            updates::prepare_update,
+            updates::install_update,
             copy_image,
             save_image,
             download_image,
@@ -1212,6 +1235,7 @@ fn handle_run_event(app: &AppHandle, event: RunEvent) {
     if let RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } = &event {
         let state = app.state::<AppState>();
         state.dirty.lock().unwrap().remove(label);
+        state.quit_reviewed.lock().unwrap().remove(label);
         {
             let mut documents = state.documents.lock().unwrap();
             if documents.remove(label).is_some() && !state.quitting.load(Ordering::SeqCst) {
