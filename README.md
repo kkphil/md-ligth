@@ -348,8 +348,9 @@ Finder“ die Datei.
 
 | Bereich | Optionen |
 | --- | --- |
-| Darstellung | Theme (System, Hell, Dunkel), Schriftgröße, Zeilenbreite |
-| Editor | Rechtschreibprüfung, Auto-Save |
+| Allgemein | Sitzungswiederherstellung, Standard-Editoransicht |
+| Darstellung | Theme (System, Hell, Dunkel), Schriftgröße, Zeilenabstand, Zeilenbreite |
+| Editor | Rechtschreibprüfung, Auto-Save mit Verzögerung, Zeilenumbrüche beim Einfügen bereinigen |
 | Zeichen-Kürzel | Tabelle „Type → Replace with“: Einträge hinzufügen, ändern, löschen, *Restore Defaults* |
 | Bilder | Regeln für eingefügte Bilder (siehe [Bilder](#bilder)) |
 

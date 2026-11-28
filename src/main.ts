@@ -58,6 +58,7 @@ const editor = await createEditor(editorEl, {
   resolveImage: (src) => platform.resolveImage(src, filePath),
   openLink: (href) => platform.openLink(href),
   openLocalLink,
+  cleanPdfPaste: () => settings.cleanPdfPaste,
   onCommand: (id) => void run(id),
   onImageFiles: (files, pos) => void insertImages(files.map((f) => ({ kind: 'data', data: f, name: f.name })), pos),
   onPastedImageUrls: (urls) => void localizeOnlineImages(urls),
@@ -74,7 +75,7 @@ function applySettings(next: Settings) {
 }
 const settingsDialog = createSettingsDialog(() => settings, (next) => {
   applySettings(next)
-  void saveSettings(next)
+  void saveSettings(next).catch(() => toast('Could not save settings.'))
 })
 onSettingsChanged(applySettings)
 
@@ -257,7 +258,7 @@ let autoSaveTimer: number | undefined
 function scheduleAutoSave(dirty: boolean) {
   clearTimeout(autoSaveTimer)
   if (!settings.autoSave || !dirty || !filePath || externalChange || writingFile) return
-  autoSaveTimer = window.setTimeout(() => { if (isDirty()) void saveFile() }, 1500)
+  autoSaveTimer = window.setTimeout(() => { if (isDirty()) void saveFile() }, settings.autoSaveDelay)
 }
 
 // ---------------------------------------------------------------------------
@@ -751,7 +752,7 @@ sourceEl.addEventListener('paste', (event) => {
     source.pasteTable(sourceEl, rows)
     return
   }
-  const cleaned = cleanedClipboardProse(event.clipboardData)
+  const cleaned = settings.cleanPdfPaste ? cleanedClipboardProse(event.clipboardData) : null
   if (cleaned === null) return
   event.preventDefault()
   source.replace(sourceEl, sourceEl.selectionStart, sourceEl.selectionEnd, cleaned)
@@ -770,7 +771,7 @@ const win = getCurrentWebviewWindow()
 await win.listen<string[]>('files-trashed', (e) => onFilesTrashed(e.payload))
 const initialFile = window.__MDL_INITIAL_FILE__
 const restoredView = window.__MDL_RESTORED_VIEW__
-if (initialFile && restoredView?.source) setMode('source')
+if (restoredView ? restoredView.source : settings.defaultMode === 'source') setMode('source')
 const initialOpen = initialFile ? openPath(initialFile, { initial: true }) : Promise.resolve()
 await win.listen<string>('menu', (e) => run(e.payload))
 await win.listen('files-pending', () => takePendingFiles())

@@ -21,7 +21,27 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
         <button value="close" class="close" title="Close (Esc)">✕</button>
       </header>
 
-      <section>
+      <nav class="settings-nav" aria-label="Settings sections">
+        <button type="button" data-section="general" aria-pressed="true">General</button>
+        <button type="button" data-section="appearance" aria-pressed="false">Appearance</button>
+        <button type="button" data-section="editor" aria-pressed="false">Editor</button>
+        <button type="button" data-section="replacements" aria-pressed="false">Replacements</button>
+        <button type="button" data-section="images" aria-pressed="false">Images</button>
+      </nav>
+
+      <section data-panel="general">
+        <h3>Startup</h3>
+        <label class="check"><input type="checkbox" name="restoreSession"> Reopen documents from the last session</label>
+        <label class="row"><span>Default editor view</span>
+          <select name="defaultMode">
+            <option value="rich">Formatted Markdown</option>
+            <option value="source">Markdown source</option>
+          </select>
+        </label>
+        <p class="hint">Reopened documents keep their previous view and scroll position.</p>
+      </section>
+
+      <section data-panel="appearance" hidden>
         <h3>Appearance</h3>
         <label class="row"><span>Theme</span>
           <select name="theme">
@@ -31,7 +51,10 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
           </select>
         </label>
         <label class="row"><span>Font size</span>
-          <span class="range"><input type="range" name="fontSize" min="12" max="24" step="1"><output></output></span>
+          <span class="range"><input type="range" name="fontSize" min="12" max="24" step="1"><output data-value="fontSize"></output></span>
+        </label>
+        <label class="row"><span>Line spacing</span>
+          <span class="range"><input type="range" name="lineSpacing" min="1.2" max="2.2" step="0.1"><output data-value="lineSpacing"></output></span>
         </label>
         <label class="row"><span>Line width</span>
           <select name="lineWidth">
@@ -43,13 +66,21 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
         </label>
       </section>
 
-      <section>
+      <section data-panel="editor" hidden>
         <h3>Editor</h3>
         <label class="check"><input type="checkbox" name="spellcheck"> Check spelling while typing</label>
         <label class="check"><input type="checkbox" name="autoSave"> Auto save (documents that already have a file)</label>
+        <label class="row"><span>Auto-save delay</span>
+          <select name="autoSaveDelay">
+            <option value="1000">1 second</option><option value="1500">1.5 seconds</option>
+            <option value="3000">3 seconds</option><option value="5000">5 seconds</option><option value="10000">10 seconds</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" name="cleanPdfPaste"> Join wrapped lines in pasted text</label>
+        <p class="hint">Useful for text copied from PDFs. ⌥⌘V keeps the original line breaks.</p>
       </section>
 
-      <section>
+      <section data-panel="replacements" hidden>
         <h3>Text Replacements <small>after typing a space</small></h3>
         <div class="repl">
           <div class="repl-head"><span>Type</span><span>Replace with</span><span></span></div>
@@ -62,7 +93,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
         <p class="hint">Not applied in code or formulas. Press Backspace right after a replacement to undo it.</p>
       </section>
 
-      <section>
+      <section data-panel="images" hidden>
         <h3>Images <small>When Insert…</small></h3>
         <select name="imageAction" class="wide">
           ${IMAGE_ACTIONS.map(([v, l]) => `<option value="${v}">${l.replace('$', '&#36;')}</option>`).join('')}
@@ -82,9 +113,18 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
 
   const form = dialog.querySelector('form')!
   const field = <T extends HTMLElement>(name: string) => form.elements.namedItem(name) as T
-  const output = form.querySelector('output')!
+  const fontSizeOutput = form.querySelector('[data-value=fontSize]')!
+  const lineSpacingOutput = form.querySelector('[data-value=lineSpacing]')!
   const folderRow = form.querySelector<HTMLDivElement>('.folder')!
   const replRows = form.querySelector<HTMLDivElement>('.repl-rows')!
+
+  const sections = Array.from(form.querySelectorAll<HTMLButtonElement>('[data-section]'))
+  const panels = Array.from(form.querySelectorAll<HTMLElement>('[data-panel]'))
+  for (const button of sections) button.addEventListener('click', () => {
+    for (const item of sections) item.setAttribute('aria-pressed', String(item === button))
+    for (const panel of panels) panel.hidden = panel.dataset.panel !== button.dataset.section
+    dialog.scrollTop = 0
+  })
 
   // ---- text replacements: rows of two inputs, read back in `read()`
   const replRow = (r: Replacement = { from: '', to: '' }) => {
@@ -122,7 +162,9 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
       if (el.type === 'checkbox') el.checked = Boolean(value)
       else el.value = String(value)
     }
-    output.textContent = `${s.fontSize}px`
+    fontSizeOutput.textContent = `${s.fontSize}px`
+    lineSpacingOutput.textContent = s.lineSpacing.toFixed(1)
+    field<HTMLSelectElement>('autoSaveDelay').disabled = !s.autoSave
     folderRow.hidden = s.imageAction !== 'custom'
     fillReplacements(s.replacements)
   }
@@ -131,9 +173,14 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     ...getSettings(),
     theme: field<HTMLSelectElement>('theme').value as Settings['theme'],
     fontSize: Number(field<HTMLInputElement>('fontSize').value),
+    lineSpacing: Number(field<HTMLInputElement>('lineSpacing').value),
     lineWidth: field<HTMLSelectElement>('lineWidth').value as Settings['lineWidth'],
+    restoreSession: field<HTMLInputElement>('restoreSession').checked,
+    defaultMode: field<HTMLSelectElement>('defaultMode').value as Settings['defaultMode'],
     spellcheck: field<HTMLInputElement>('spellcheck').checked,
     autoSave: field<HTMLInputElement>('autoSave').checked,
+    autoSaveDelay: Number(field<HTMLSelectElement>('autoSaveDelay').value),
+    cleanPdfPaste: field<HTMLInputElement>('cleanPdfPaste').checked,
     imageAction: field<HTMLSelectElement>('imageAction').value as ImageAction,
     imageFolder: field<HTMLInputElement>('imageFolder').value.trim(),
     imageApplyLocal: field<HTMLInputElement>('imageApplyLocal').checked,
@@ -145,7 +192,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
   const commit = () => {
     const next = read()
     fill(next)
-    onChange(next)
+    if (JSON.stringify(next) !== JSON.stringify(getSettings())) onChange(next)
   }
   form.addEventListener('input', (e) => {
     // Don't save half-typed folder paths or replacements on every keystroke (they save on change).

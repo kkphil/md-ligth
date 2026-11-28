@@ -1121,9 +1121,11 @@ pub fn run() {
             documents_dir
         ])
         .setup(|app| {
-            for document in read_session(app.handle()) {
-                if Path::new(&document.path).is_file() {
-                    let _ = open_window_at(app.handle(), Some(document.path), Some(document.view));
+            if load_settings(app.handle().clone()).get("restoreSession").and_then(serde_json::Value::as_bool).unwrap_or(true) {
+                for document in read_session(app.handle()) {
+                    if Path::new(&document.path).is_file() {
+                        let _ = open_window_at(app.handle(), Some(document.path), Some(document.view));
+                    }
                 }
             }
             // `md-light notes.md` (on macOS files arrive through RunEvent::Opened instead).

@@ -64,6 +64,7 @@ export interface EditorOptions {
   /** Opens a link the user ⌘/Ctrl-clicked. */
   openLink: (href: string) => void
   openLocalLink: (href: string) => boolean
+  cleanPdfPaste?: () => boolean
   /** A command picked from the `/` menu. */
   onCommand: (id: string) => void
   /** Image files pasted from the clipboard (screenshots, copied images). */
@@ -306,7 +307,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
             }
             return true
           }
-          const cleaned = cleanedClipboardProse(event.clipboardData)
+          const cleaned = opts.cleanPdfPaste?.() === false ? null : cleanedClipboardProse(event.clipboardData)
           if (cleaned === null) return false
           event.preventDefault()
           pastePlainText(view, cleaned)

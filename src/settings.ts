@@ -23,9 +23,14 @@ export const DEFAULT_REPLACEMENTS: Replacement[] = [
 export interface Settings {
   theme: 'system' | 'light' | 'dark'
   fontSize: number
+  lineSpacing: number
   lineWidth: 'narrow' | 'normal' | 'wide' | 'full'
+  restoreSession: boolean
+  defaultMode: 'rich' | 'source'
   spellcheck: boolean
   autoSave: boolean
+  autoSaveDelay: number
+  cleanPdfPaste: boolean
   /** What to do with an image that is pasted, dropped or inserted (Typora's "When Insert…"). */
   imageAction: ImageAction
   /** Folder for `imageAction: 'custom'`: `./`/`../`-relative to the document, or absolute. `${filename}` = document name. */
@@ -39,9 +44,14 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   fontSize: 16,
+  lineSpacing: 1.7,
   lineWidth: 'normal',
+  restoreSession: true,
+  defaultMode: 'rich',
   spellcheck: false,
   autoSave: false,
+  autoSaveDelay: 1500,
+  cleanPdfPaste: true,
   imageAction: 'custom',
   imageFolder: './_assets',
   imageApplyLocal: true,
@@ -57,6 +67,11 @@ function withDefaults(raw: unknown): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === 'object' ? raw : {}) }
   if (!Array.isArray(merged.replacements)) merged.replacements = DEFAULT_REPLACEMENTS
   merged.replacements = merged.replacements.filter(isReplacement)
+  if (merged.defaultMode !== 'source') merged.defaultMode = 'rich'
+  if (!Number.isFinite(merged.lineSpacing) || merged.lineSpacing < 1.2 || merged.lineSpacing > 2.2) merged.lineSpacing = DEFAULT_SETTINGS.lineSpacing
+  if (![1000, 1500, 3000, 5000, 10000].includes(merged.autoSaveDelay)) merged.autoSaveDelay = DEFAULT_SETTINGS.autoSaveDelay
+  if (typeof merged.restoreSession !== 'boolean') merged.restoreSession = true
+  if (typeof merged.cleanPdfPaste !== 'boolean') merged.cleanPdfPaste = true
   return merged
 }
 
@@ -93,4 +108,5 @@ export function applyAppearance(s: Settings) {
   const root = document.documentElement.style
   root.setProperty('--font-size', `${s.fontSize}px`)
   root.setProperty('--line-width', WIDTHS[s.lineWidth] ?? WIDTHS.normal)
+  root.setProperty('--line-spacing', String(s.lineSpacing))
 }
