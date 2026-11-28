@@ -132,11 +132,19 @@ md-light formatiert, während du tippst, ähnlich wie Typora und Notion.
 | `---` am Dateianfang | YAML-Front-Matter |
 | `Text[^1]` und `[^1]: …` | Fußnote |
 | `/` | Befehlsmenü wie in Notion |
+| `->`, `=>`, `!=`, `<=` … + Leertaste | →, ⇒, ≠, ≤ … (Zeichen-Kürzel, einstellbar) |
 
 **Das `/`-Menü:** Tippe `/` am Zeilenanfang und wähle aus Überschriften,
 Listen, To-dos, Zitat, Callout, Codeblock, Formel, Tabelle, Bild, Trennlinie,
 Inhaltsverzeichnis, Diagramm und Front Matter. Die Suche versteht englische
 und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
+
+**Zeichen-Kürzel:** Tippst du ein Kürzel und danach ein Leerzeichen, wird es
+ersetzt: `->` → →, `<-` → ←, `<->` → ↔, `=>` → ⇒, `<=>` → ⇔, `!=` → ≠,
+`<=` → ≤, `>=` → ≥, `~=` → ≈, `+-` → ±. Eigene Kürzel legst du in den
+[Einstellungen](#einstellungen) an, zum Beispiel `alpha` → α. In Code und
+Formeln wird nichts ersetzt, und Backspace direkt danach macht die Ersetzung
+rückgängig.
 
 **Details wie in Typora:**
 
@@ -150,7 +158,8 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
   daneben steht, damit er nie neben gerenderter Mathematik „hängt“.
 - Aus Formel- und Codeblöcken kommst du mit **zweimal Enter** am Ende,
   mit **⌘↩** oder mit **↓** in der letzten Zeile heraus.
-- ⌘-Klick öffnet einen Link, ⌘K bearbeitet ihn.
+- ⌘-Klick öffnet einen Weblink, ein Klick öffnet eine lokale Markdown-Datei,
+  und ⌘K bearbeitet den Link.
 - **⌘/** schaltet jederzeit in den Markdown-Quelltext und zurück.
 
 ---
@@ -159,8 +168,10 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 
 | Kürzel | Aktion |
 | --- | --- |
+| ⇧⌘P | Befehlspalette: alle Befehle und Dateien durchsuchen |
 | ⌘N / ⌘O | Neues Fenster / Datei öffnen |
-| ⇧⌘P | Dateien aus Recent und angehefteten Ordnern schnell öffnen |
+| ⌥⌘P | Dateien aus Recent und angehefteten Ordnern schnell öffnen |
+| ⌘T | Heutige Vorlesung (`VL_JJ_MM_TT.md`) öffnen oder anlegen |
 | ⌘S / ⇧⌘S | Speichern / Speichern unter |
 | ⌘F | Im Dokument suchen und ersetzen, ↩ / ⇧↩ zum nächsten / vorherigen Treffer |
 | ⌥⌘V | Text mit seinen ursprünglichen Zeilenumbrüchen einfügen |
@@ -177,6 +188,7 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 | ⌥⌘B / ⌃M | Formelblock / Inline-Formel |
 | ⇧⌘I | Bild einfügen… |
 | ⇧⌘L / ⇧⌘1 | Seitenleiste / Gliederung |
+| ⌥⌘← / ⌥⌘→ | Abschnitt einklappen / ausklappen |
 | ⌘+ / ⌘- / ⇧⌘0 | Vergrößern / Verkleinern / Originalgröße |
 | ⌘, | Einstellungen |
 
@@ -207,6 +219,9 @@ Die Seitenleiste hat zwei Bereiche:
   (⇧⌘O) oder dem **+** neben „Folders“. Sie bleiben dauerhaft in der
   Seitenleiste, auch nach dem Beenden der App. Ordner lassen sich aufklappen
   und zeigen Unterordner und Markdown-Dateien.
+  - **Kalender-Symbol** am Ordner öffnet die heutige Vorlesung, zum Beispiel
+    `VL_26_11_28.md`. Gibt es die Datei noch nicht, wird sie angelegt. Dasselbe
+    macht **File → Today’s Lecture** (⌘T) für den Ordner der offenen Datei.
   - **+** am Ordner legt dort sofort eine neue Datei an: Name tippen, Enter.
   - **×** entfernt den Ordner aus der Seitenleiste. Auf der Festplatte wird nichts gelöscht.
 
@@ -216,6 +231,32 @@ am Rand ziehen. md-light merkt sich Zustand und aufgeklappte Ordner.
 ### Gliederung (⇧⌘1)
 
 Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
+
+### Befehlspalette (⇧⌘P)
+
+Ein Suchfeld für alles, ohne Tastenkürzel merken zu müssen: `pdf` tippen,
+Enter, und das PDF wird exportiert. Die Palette findet
+
+- **alle Befehle** aus den Menüs, mit ihrem Tastenkürzel daneben,
+- **Dateien** aus „Recent“ und aus den angehefteten Ordnern (auch in Unterordnern),
+- **„Today’s Lecture“** für jeden angehefteten Ordner,
+- mit `#` am Anfang die **Überschriften** des offenen Dokuments.
+
+Die Suche ist unscharf (`expdf` findet „Export as PDF“) und versteht auch
+deutsche Begriffe wie `tabelle`, `heute` oder `speichern`. Zuletzt benutzte
+Befehle stehen oben.
+
+### Abschnitte einklappen
+
+Fährst du über eine Überschrift, erscheint links ein Pfeil. Ein Klick klappt
+alles bis zur nächsten Überschrift gleicher oder höherer Ebene ein. Hinter der
+Überschrift zeigt „⋯ 4“, wie viele Blöcke versteckt sind, und ein Klick darauf
+klappt wieder auf. Im Menü **View** gibt es außerdem *Fold Section* (⌥⌘←),
+*Unfold Section* (⌥⌘→), *Fold All* und *Unfold All*.
+
+Einklappen ändert nur die Ansicht, nicht die Datei. Springst du über die
+Gliederung oder die Palette in einen eingeklappten Bereich, klappt er auf.
+Im PDF-Export ist immer alles ausgeklappt.
 
 ---
 
@@ -309,6 +350,7 @@ Finder“ die Datei.
 | --- | --- |
 | Darstellung | Theme (System, Hell, Dunkel), Schriftgröße, Zeilenbreite |
 | Editor | Rechtschreibprüfung, Auto-Save |
+| Zeichen-Kürzel | Tabelle „Type → Replace with“: Einträge hinzufügen, ändern, löschen, *Restore Defaults* |
 | Bilder | Regeln für eingefügte Bilder (siehe [Bilder](#bilder)) |
 
 ---
@@ -379,7 +421,9 @@ WebKit des Systems und bleibt dadurch klein. Der Editor basiert auf
 src/                    Oberfläche des Editors (TypeScript)
   main.ts               Dokument-Zustand, Öffnen/Speichern, Menübefehle
   editor.ts             Milkdown-Setup und Typora-Verhalten
-  extensions/           LaTeX, Highlight, Callouts, [TOC], Code, /-Menü, Link-Editor
+  extensions/           LaTeX, Highlight, Callouts, [TOC], Code, /-Menü, Link-Editor,
+                        Tabellen, Einklappen, Zeichen-Kürzel
+  palette.ts            Befehlspalette (⇧⌘P)
   titlebar.ts           Titelleiste mit Name/Ort-Popover und Wortzahl
   sidebar.ts            Seitenleiste mit Ordnern und Gliederung
   images.ts             Regeln für eingefügte Bilder

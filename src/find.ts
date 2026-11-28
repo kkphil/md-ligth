@@ -48,7 +48,7 @@ interface FindHooks {
   matches(query: string): FindRange[]
   highlight(ranges: FindRange[], active: number): void
   replace(ranges: FindRange[], text: string): void
-  focusEditor(): void
+  focusEditor(range?: FindRange): void
 }
 
 export function createFindBar(anchor: HTMLElement, hooks: FindHooks) {
@@ -108,9 +108,10 @@ export function createFindBar(anchor: HTMLElement, hooks: FindHooks) {
   }
 
   function close() {
+    const match = active < 0 ? undefined : hooks.matches(query.value)[active]
     bar.hidden = true
     hooks.highlight([], -1)
-    hooks.focusEditor()
+    hooks.focusEditor(match)
   }
 
   query.addEventListener('input', () => update(true))

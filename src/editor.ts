@@ -39,6 +39,7 @@ import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/k
 import { code, configurePrism } from './extensions/code'
 import { configureSerializer, frontMatterValue, markdownExtras } from './extensions/markdown'
 import { insertMathBlock, insertMathInline, math } from './extensions/math'
+import { foldAll, foldCurrent, folding, revealFoldAt, unfoldAll, unfoldCurrent } from './extensions/fold'
 import { linkEditor, slashMenu } from './extensions/popups'
 import { createTable, pasteIntoTable, tableAt, tableFromClipboard, tables } from './extensions/table'
 import { cleanedClipboardProse, readClipboardTable } from './clipboard'
@@ -374,6 +375,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     .use(pipeTable)
     .use(taskToggle)
     .use(headingHint)
+    .use(folding)
     .use(placeholder)
     .use(findHighlights)
     .use(imageView)
@@ -442,9 +444,17 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
       const decorations = ranges.map((r, i) => Decoration.inline(r.from, r.to, { class: i === active ? 'find-hit active' : 'find-hit' }))
       v.dispatch(v.state.tr.setMeta(findKey, DecorationSet.create(v.state.doc, decorations)))
       if (active < 0) return
+      revealFoldAt(v, ranges[active].from)
       const from = v.coordsAtPos(ranges[active].from)
       const to = v.coordsAtPos(ranges[active].to, -1)
       revealMatch(scroller, from.top, to.bottom)
+    },
+
+    selectFind(range: FindRange) {
+      const v = view()
+      revealFoldAt(v, range.from)
+      v.focus()
+      v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, range.from, range.to)).scrollIntoView())
     },
 
     replaceFind(ranges: FindRange[], text: string) {
@@ -476,9 +486,14 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
       let end = doc.content.size
       // Include the gap above the trailing typing area in the clickable space.
       if (doc.childCount > 1 && last.type.name === 'paragraph' && last.content.size === 0) end -= last.nodeSize
-      const block = doc.resolve(end).nodeBefore!
-      const dom = v.nodeDOM(end - block.nodeSize)
-      if (!(dom instanceof Element) || event.clientY < dom.getBoundingClientRect().bottom) return
+      let dom: Element | undefined
+      while (end > 0) {
+        const block = doc.resolve(end).nodeBefore!
+        end -= block.nodeSize
+        const candidate = v.nodeDOM(end)
+        if (candidate instanceof Element && candidate.getClientRects().length) { dom = candidate; break }
+      }
+      if (!dom || event.clientY < dom.getBoundingClientRect().bottom) return
       if (event.target instanceof Node && dom.contains(event.target)) return
 
       event.preventDefault()
@@ -657,6 +672,16 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
         return !node.isTextblock
       })
       return { text, paragraphs }
+    },
+
+    /** Section folding (view only, not saved). */
+    fold(action: 'fold' | 'unfold' | 'fold_all' | 'unfold_all') {
+      const v = view()
+      if (action === 'fold') foldCurrent(v)
+      else if (action === 'unfold') unfoldCurrent(v)
+      else if (action === 'fold_all') foldAll(v)
+      else unfoldAll(v)
+      v.focus()
     },
 
     posAtCoords(left: number, top: number) {

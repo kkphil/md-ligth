@@ -8,8 +8,8 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
 import { createFindBar, createSourceHighlights, findRanges } from './find'
-import { createQuickOpen } from './quick-open'
 import { cleanedClipboardProse, readClipboardTable } from './clipboard'
+import { setReplacements } from './extensions/markdown'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
 import { fileName, isMac, platform, type DiskChange, type FileSnapshot } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
@@ -19,6 +19,7 @@ import * as source from './source'
 import { createTitlebar, type Stats } from './titlebar'
 import { basename, dirname, isAbsolute, join, markdownLinkPath, resolve, stem } from './paths'
 import { toast } from './toast'
+import { createPalette } from './palette'
 import { workspace } from './workspace'
 
 declare global {
@@ -65,6 +66,7 @@ const editor = await createEditor(editorEl, {
 function applySettings(next: Settings) {
   settings = next
   applyAppearance(settings)
+  setReplacements(settings.replacements)
   editor.setSpellcheck(settings.spellcheck)
   sourceEl.spellcheck = settings.spellcheck
   settingsDialog.refresh()
@@ -179,10 +181,14 @@ const findBar = createFindBar($('titlebar'), {
     }
     source.replace(sourceEl, start, end, replacement)
   },
-  focusEditor: () => mode === 'source' ? sourceEl.focus() : editor.focus(),
+  focusEditor(range) {
+    if (mode === 'source') {
+      sourceEl.focus({ preventScroll: true })
+      if (range) sourceEl.setSelectionRange(range.from, range.to)
+    } else if (range) editor.selectFind(range)
+    else editor.focus()
+  },
 })
-const quickOpen = createQuickOpen((path) => void openPath(path, { replace: true }))
-
 const diskNotice = document.createElement('div')
 diskNotice.className = 'disk-notice'
 diskNotice.hidden = true
@@ -192,6 +198,26 @@ const diskMessage = diskNotice.querySelector('span')!
 const [copyButton, reloadButton] = [...diskNotice.querySelectorAll('button')]
 copyButton.onclick = () => { void saveCopy() }
 reloadButton.onclick = () => { void useDiskVersion() }
+/** Recent files, then every Markdown file in the pinned folders (subfolders included). */
+async function paletteFiles() {
+  const [recent, pinned, files] = await Promise.all([
+    workspace.list('files'), workspace.list('folders'), workspace.quickOpenFiles(),
+  ])
+  return [...new Set([...recent, ...files])].map((path) => ({
+    path, root: pinned.find((dir) => path.startsWith(dir.endsWith('/') ? dir : `${dir}/`)),
+  }))
+}
+
+const palette = createPalette({
+  run: (command) => void run(command),
+  files: paletteFiles,
+  openFile: (path) => void openPath(path, { replace: true }),
+  headings,
+  goToHeading,
+  pinnedFolders: () => sidebar.folders(),
+  openToday: (dir) => void sidebar.openToday(dir),
+  focusEditor: () => (mode === 'source' ? sourceEl.focus() : editor.focus()),
+})
 
 // ---------------------------------------------------------------------------
 // Title, status bar, word count
@@ -665,16 +691,30 @@ async function run(command: string) {
   switch (command) {
     case 'new': return platform.newWindow()
     case 'open': return openDialog()
-    case 'quick_open': return quickOpen()
+    case 'quick_open': return palette.open('files')
     case 'find': return findBar.open()
     case 'save': return void saveFile()
     case 'save_as': return void saveAs()
     case 'toggle_source': return setMode(mode === 'rich' ? 'source' : 'rich')
     case 'image': return insertImageDialog()
     case 'settings': return settingsDialog.open()
+    case 'palette': return palette.open()
+    case 'fold':
+    case 'unfold':
+    case 'fold_all':
+    case 'unfold_all':
+      if (mode === 'source') setMode('rich')
+      return editor.fold(command)
     case 'toggle_sidebar': return sidebar.toggle('files')
     case 'outline': return sidebar.toggle('outline')
     case 'add_folder': return sidebar.openFolder()
+    case 'today': {
+      // The open file's folder, else the first pinned folder.
+      const dir = filePath ? dirname(filePath) : sidebar.folders()[0]
+      if (dir) return sidebar.openToday(dir)
+      if (await platform.ask('Open a course folder first? Today’s lecture note is created in it.', 'Open Folder…')) await sidebar.openFolder()
+      return
+    }
     case 'export_pdf': return exportPdf()
     case 'undo': return mode === 'source' ? void document.execCommand('undo') : editor.undo()
     case 'redo': return mode === 'source' ? void document.execCommand('redo') : editor.redo()

@@ -4,7 +4,7 @@
  * there), plus an outline of the open document.
  */
 import { dirname, stem } from './paths'
-import { type DirEntry, folderName, workspace } from './workspace'
+import { type DirEntry, folderName, lectureName, todaysLecture, workspace } from './workspace'
 
 export interface Heading { level: number; text: string; pos: number }
 
@@ -23,6 +23,7 @@ const icons = {
   folder: '<svg viewBox="0 0 16 14" width="15" height="13"><path d="M1 3a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.6h6.2A1.5 1.5 0 0 1 15 4.6v7A1.5 1.5 0 0 1 13.5 13h-11A1.5 1.5 0 0 1 1 11.5z" fill="currentColor"/></svg>',
   file: '<svg viewBox="0 0 14 16" width="12" height="14"><path d="M2.5 1h6L12 4.5V15h-9.5z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8.5 1v3.5H12" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
   chevron: '<svg viewBox="0 0 10 10" width="9" height="9"><path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  today: '<svg viewBox="0 0 14 14" width="13" height="13"><rect x="1.5" y="2.5" width="11" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 5.5h11M4.5 1v3M9.5 1v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="4" y="7.5" width="2.5" height="2.5" rx=".6" fill="currentColor"/></svg>',
 }
 
 interface Persisted { tab: Tab | null; width: number; expanded: string[] }
@@ -146,12 +147,13 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     const current = hooks.currentPath()
     const head = row(depth, `sb-folder${open ? ' open' : ''}${top ? ' top' : ''}`,
       `<span class="sb-chevron">${icons.chevron}</span><span class="sb-icon">${icons.folder}</span><span class="sb-name"></span>
-       <span class="sb-actions"><button type="button" data-act="new" title="New file in this folder">+</button>${top ? '<button type="button" data-act="remove" title="Remove from sidebar (the folder stays on disk)">×</button>' : ''}</span>`)
+       <span class="sb-actions"><button type="button" data-act="today" title="Today’s lecture (${lectureName()}.md)">${icons.today}</button><button type="button" data-act="new" title="New file in this folder">+</button>${top ? '<button type="button" data-act="remove" title="Remove from sidebar (the folder stays on disk)">×</button>' : ''}</span>`)
     head.querySelector('.sb-name')!.textContent = folderName(dir)
     head.title = dir
     head.addEventListener('click', async (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act
       if (act === 'new') return startCreate(dir)
+      if (act === 'today') return openToday(dir)
       if (act === 'remove') {
         await workspace.remove('folders', dir)
         return refresh()
@@ -278,6 +280,21 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     else await refresh()
   }
 
+  /** Opens today's lecture note in `dir` (`VL_YY_MM_DD.md`), creating it if needed. */
+  async function openToday(dir: string) {
+    try {
+      const path = await todaysLecture(dir)
+      expanded.add(dir)
+      save()
+      await load(dir)
+      if (state.tab !== 'files') show('files')
+      else render()
+      hooks.open(path)
+    } catch (err) {
+      alert(`Could not create today’s lecture note.\n\n${err}`)
+    }
+  }
+
   function startCreate(dir: string) {
     creatingIn = dir
     expanded.add(dir)
@@ -386,6 +403,8 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     refresh,
     reveal,
     openFolder,
+    openToday,
+    folders: () => folders,
     refreshOutline: renderOutline,
     tab: () => state.tab,
   }
