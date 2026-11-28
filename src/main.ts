@@ -506,6 +506,13 @@ async function run(command: string) {
     case 'toggle_sidebar': return sidebar.toggle('files')
     case 'outline': return sidebar.toggle('outline')
     case 'add_folder': return sidebar.openFolder()
+    case 'today': {
+      // The open file's folder, else the first pinned folder.
+      const dir = filePath ? dirname(filePath) : sidebar.folders()[0]
+      if (dir) return sidebar.openToday(dir)
+      if (await platform.ask('Open a course folder first? Today’s lecture note is created in it.', 'Open Folder…')) await sidebar.openFolder()
+      return
+    }
     case 'export_pdf': return exportPdf()
     case 'undo': return mode === 'source' ? void document.execCommand('undo') : editor.undo()
     case 'redo': return mode === 'source' ? void document.execCommand('redo') : editor.redo()

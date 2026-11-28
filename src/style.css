@@ -702,6 +702,7 @@ body.mac-titlebar #titlebar { padding-left: 84px; height: 40px; }
   line-height: 1;
 }
 .sb-actions button:hover { background: var(--border); color: var(--fg); }
+.sb-actions button svg { display: block; margin: auto; }
 .sb-creating input {
   flex: 1;
   min-width: 0;

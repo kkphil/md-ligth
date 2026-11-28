@@ -62,5 +62,18 @@ export const workspace = {
   },
 }
 
+/** The lecture note for a day, in the VL_YY_MM_DD scheme: `VL_26_11_28` (without `.md`). */
+export function lectureName(date = new Date()) {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `VL_${two(date.getFullYear() % 100)}_${two(date.getMonth() + 1)}_${two(date.getDate())}`
+}
+
+/** Today's lecture note in `dir`: the existing file, or a new empty one. */
+export async function todaysLecture(dir: string): Promise<string> {
+  const name = `${lectureName()}.md`.toLowerCase()
+  const existing = (await workspace.listDir(dir)).find((e) => !e.dir && e.name.toLowerCase() === name)
+  return existing?.path ?? workspace.createFile(dir, lectureName())
+}
+
 export const folderName = (dir: string) => basename(dir) || dir
 export const parentName = (dir: string) => basename(dirname(dir))

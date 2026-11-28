@@ -745,6 +745,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item("new", "New", Some("CmdOrCtrl+N"))?)
         .item(&item("open", "Open…", Some("CmdOrCtrl+O"))?)
         .item(&item("add_folder", "Open Folder…", Some("CmdOrCtrl+Shift+O"))?)
+        .item(&item("today", "Today’s Lecture", Some("CmdOrCtrl+T"))?)
         .separator()
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item("save_as", "Save As…", Some("CmdOrCtrl+Shift+S"))?)
