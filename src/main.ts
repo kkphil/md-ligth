@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
+import { setReplacements } from './extensions/markdown'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
 import { fileName, isMac, platform } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
@@ -53,6 +54,7 @@ const editor = await createEditor(editorEl, {
 function applySettings(next: Settings) {
   settings = next
   applyAppearance(settings)
+  setReplacements(settings.replacements)
   editor.setSpellcheck(settings.spellcheck)
   sourceEl.spellcheck = settings.spellcheck
   settingsDialog.refresh()

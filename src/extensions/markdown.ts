@@ -5,6 +5,7 @@
  */
 import remarkFrontmatter from 'remark-frontmatter'
 import { remarkHighlight } from '../remark-highlight'
+import type { Replacement } from '../settings'
 import { remarkStringifyOptionsCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import { linkSchema } from '@milkdown/kit/preset/commonmark'
@@ -191,20 +192,39 @@ export const linkInputRule = $inputRule((ctx) =>
     return state.tr.replaceWith(start, end, state.schema.text(text, [mark])).removeStoredMark(mark.type)
 }))
 
-/** SingleArrowInputRule */
-export const singleArrowInputRule = $inputRule(() => 
-  new InputRule(/-> $/, (state, _match, start, end) => {
-    if (state.doc.rangeHasMark(start, end, state.schema.marks.inlineCode)) return null
-    if (state.doc.resolve(start).parent.type.name === 'math_inline') return null
-    return state.tr.insertText('→ ', start, end)
-  }))
+// ---------------------------------------------------------------- text replacements
 
-/** DoubleArrowInputRule */
-export const doubleArrowInputRule = $inputRule(() => 
-  new InputRule(/=> $/, (state, _match, start, end) => {
-    if (state.doc.rangeHasMark(start, end, state.schema.marks.inlineCode)) return null
-    if (state.doc.resolve(start).parent.type.name === 'math_inline') return null
-    return state.tr.insertText('⇒ ', start, end)
+let replacements: Replacement[] = []
+
+/** The replacement table from the settings (applied from the next keystroke on). */
+export function setReplacements(list: Replacement[]) {
+  // Longest first, so `<=>` wins over `=>` and `<-` over `-`.
+  replacements = list.filter((r) => r.from && r.to).sort((a, b) => b.from.length - a.from.length)
+}
+
+/**
+ * Typing a shortcut from Settings → Text Replacements and then a space replaces
+ * it (`!=` → `≠`). Not in code or formulas; Backspace right after undoes it.
+ */
+export const textReplacementRule = $inputRule(() =>
+  new InputRule(/(\S{1,32}) $/, (state, match, _start, end) => {
+    const token = match[1]
+    const hit = replacements.find((r) => {
+      if (!token.endsWith(r.from)) return false
+      // A word-like shortcut (`alpha` → `α`) must not fire inside a longer word.
+      const before = token[token.length - r.from.length - 1]
+      return !(before && /\w/.test(r.from[0]) && /\w/.test(before))
+    })
+    if (!hit) return null
+    const from = end - hit.from.length
+    const $from = state.doc.resolve(from)
+    if (state.doc.rangeHasMark(from, end, state.schema.marks.inlineCode)) return null
+    if ($from.parent.type.name === 'math_inline') return null
+    // Still typing `code` or $math$: the closing ` or $ hasn't turned it into code yet.
+    const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
+    const open = (re: RegExp) => (before.match(re)?.length ?? 0) % 2 === 1
+    if (open(/`/g) || open(/(?<!\\)\$/g)) return null
+    return state.tr.insertText(`${hit.to} `, from, end)
   }))
 
 export const markdownExtras = [
@@ -215,6 +235,5 @@ export const markdownExtras = [
   frontMatterSchema,
   calloutsAndToc,
   linkInputRule,
-  singleArrowInputRule,
-  doubleArrowInputRule
+  textReplacementRule,
 ].flat()
