@@ -9,21 +9,27 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 APPEX="$APP/Contents/PlugIns/MDLightQuickLook.appex"
 VERSION="$(node -p "require('$ROOT/src-tauri/tauri.conf.json').version")"
-ARCH="$(uname -m)"
+# Architectures to build; QL_ARCHS="arm64 x86_64" makes a universal binary (release builds).
+ARCHS="${QL_ARCHS:-$(uname -m)}"
 
 echo "▸ Quick Look: rendering script and styles"
 (cd "$ROOT" && npx vite build --config quicklook/vite.config.ts --logLevel warn)
 node "$HERE/build-assets.mjs" "$HERE/build/resources" >/dev/null
 
-echo "▸ Quick Look: compiling extension ($ARCH)"
+echo "▸ Quick Look: compiling extension ($ARCHS)"
 rm -rf "$APPEX"
 mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
-xcrun swiftc -O -swift-version 5 -parse-as-library -application-extension \
-  -module-name MDLightQuickLook \
-  -target "$ARCH-apple-macos12.0" \
-  -framework Quartz -framework JavaScriptCore -framework UniformTypeIdentifiers \
-  -Xlinker -e -Xlinker _NSExtensionMain \
-  "$HERE/PreviewProvider.swift" -o "$APPEX/Contents/MacOS/MDLightQuickLook"
+SLICES=()
+for ARCH in $ARCHS; do
+  xcrun swiftc -O -swift-version 5 -parse-as-library -application-extension \
+    -module-name MDLightQuickLook \
+    -target "$ARCH-apple-macos12.0" \
+    -framework Quartz -framework JavaScriptCore -framework UniformTypeIdentifiers \
+    -Xlinker -e -Xlinker _NSExtensionMain \
+    "$HERE/PreviewProvider.swift" -o "$HERE/build/MDLightQuickLook-$ARCH"
+  SLICES+=("$HERE/build/MDLightQuickLook-$ARCH")
+done
+lipo -create "${SLICES[@]}" -output "$APPEX/Contents/MacOS/MDLightQuickLook"
 sed "s/__VERSION__/$VERSION/g" "$HERE/Info.plist" > "$APPEX/Contents/Info.plist"
 cp "$HERE/build/resources/render.js" "$HERE/build/resources/preview.css" "$APPEX/Contents/Resources/"
 

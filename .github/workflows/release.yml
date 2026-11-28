@@ -1,6 +1,9 @@
 name: Release
 
-# Push a tag like `v0.1.0` to build the macOS app and attach the .dmg to a draft release.
+# Push a tag like `v0.1.0` to build md-light.dmg (Apple Silicon + Intel, with the
+# Quick Look extension) and publish it as a GitHub release. The website links to
+# https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg
+# Started by hand (Actions → Release → Run workflow) it only builds the DMG as an artifact.
 on:
   push:
     tags: ['v*']
@@ -24,11 +27,35 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the app (universal)
+        run: npx tauri build --target universal-apple-darwin --bundles app
+
+      - name: Add the Quick Look extension
+        run: QL_ARCHS="arm64 x86_64" bash quicklook/build.sh src-tauri/target/universal-apple-darwin/release/bundle/macos/md-light.app
+
+      - name: Create md-light.dmg
+        run: |
+          mkdir dmg
+          cp -R src-tauri/target/universal-apple-darwin/release/bundle/macos/md-light.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname md-light -srcfolder dmg -ov -format UDZO md-light.dmg
+          lipo -archs dmg/md-light.app/Contents/MacOS/md-light
+          lipo -archs dmg/md-light.app/Contents/PlugIns/MDLightQuickLook.appex/Contents/MacOS/MDLightQuickLook
+          codesign --verify --deep --verbose=2 dmg/md-light.app
+
+      - uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: md-light ${{ github.ref_name }}
-          releaseDraft: true
-          args: --target universal-apple-darwin
+          name: md-light.dmg
+          path: md-light.dmg
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" md-light.dmg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" md-light.dmg --title "md-light ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
