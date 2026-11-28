@@ -14,6 +14,8 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 
+**[Website](https://kkphil.github.io/md-ligth/) · [Download md-light.dmg](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg)**
+
 </div>
 
 ---
@@ -38,7 +40,12 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 
 ## Installation
 
-md-light wird aus dem Quellcode als echte Mac-App gebaut und in den
+**Am schnellsten:** [md-light.dmg herunterladen](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg),
+öffnen und md-light in den Programme-Ordner ziehen. Beim ersten Start einmal
+*Systemeinstellungen → Datenschutz & Sicherheit → Trotzdem öffnen* wählen,
+weil die App (noch) nicht von Apple notarisiert ist.
+
+**Aus dem Quellcode:** md-light wird als echte Mac-App gebaut und in den
 Programme-Ordner installiert. Danach startest du sie wie jede andere App über
 Spotlight, Launchpad oder das Dock.
 
@@ -440,7 +447,21 @@ src/                    Oberfläche des Editors (TypeScript)
 src-tauri/              Native App (Rust): Fenster, Menüs, Dateien, Bilder, Finder-Integration
 quicklook/              Quick-Look-Erweiterung (Swift) und ihr Markdown-Renderer
 scripts/install-macos.sh  Build und Installation nach /Applications
+website/                Website (GitHub Pages), wird bei jedem Push auf main veröffentlicht
 ```
+
+### Neue Version veröffentlichen
+
+1. Versionsnummer in `src-tauri/tauri.conf.json` erhöhen, zum Beispiel auf `0.2.0`, und committen.
+2. Einen Tag pushen:
+   ```bash
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+Die GitHub-Action *Release* baut daraufhin `md-light.dmg` (Apple Silicon und
+Intel, mit Quick-Look-Erweiterung) und veröffentlicht sie als Release. Der
+Download-Knopf auf der Website zeigt automatisch auf die neueste Version.
 
 ---
 
