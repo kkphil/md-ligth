@@ -127,7 +127,8 @@ body {
 .md-hint {
   position: absolute;
   right: 100%;
-  margin-right: 0.5em;
+  /* leaves room for the fold arrow next to the heading */
+  margin-right: 1.7rem;
   top: 0;
   color: var(--faint);
   font-family: var(--font-mono);
@@ -765,6 +766,48 @@ body.mac-titlebar #titlebar { padding-left: 84px; height: 40px; }
   .paper { padding: 32px 20px 40vh; }
 }
 
+/* ---------------------------------------------------------- folding */
+
+.fold-toggle {
+  position: absolute;
+  right: 100%;
+  top: 0;
+  height: 1.3em; /* the heading's first line */
+  margin-right: 0.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2rem;
+  border-radius: 5px;
+  color: var(--faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, transform 0.15s;
+  user-select: none;
+}
+.fold-toggle svg { transform: rotate(90deg); transition: transform 0.15s; }
+.ProseMirror h1:hover .fold-toggle, .ProseMirror h2:hover .fold-toggle, .ProseMirror h3:hover .fold-toggle,
+.ProseMirror h4:hover .fold-toggle, .ProseMirror h5:hover .fold-toggle, .ProseMirror h6:hover .fold-toggle,
+.is-folded .fold-toggle { opacity: 1; }
+.fold-toggle:hover { color: var(--fg); background: var(--hover); }
+.is-folded .fold-toggle { color: var(--accent); }
+.is-folded .fold-toggle svg { transform: none; }
+.ProseMirror .fold-hidden { display: none; }
+.fold-badge {
+  display: inline-block;
+  margin-left: 0.5em;
+  padding: 0 0.45em;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font: 600 0.45em/1.8 var(--font-text);
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+}
+.fold-badge:hover { color: var(--fg); border-color: var(--faint); }
+
 /* ---------------------------------------------------------- table toolbar */
 
 .table-toolbar { display: flex; align-items: center; gap: 2px; padding: 3px; font-size: 12px; z-index: 40; }
@@ -838,7 +881,8 @@ body.mac-titlebar #titlebar { padding-left: 84px; height: 40px; }
   }
   html, body { height: auto !important; overflow: visible !important; display: block !important; background: #fff !important; }
   #workspace, #scroller { display: block !important; height: auto !important; overflow: visible !important; }
-  #titlebar, #sidebar, #source, .popup, dialog, .md-hint, .code-lang, .math-label, .math-src { display: none !important; }
+  #titlebar, #sidebar, #source, .popup, dialog, .md-hint, .code-lang, .math-label, .math-src, .fold-toggle, .fold-badge { display: none !important; }
+  .ProseMirror .fold-hidden { display: revert !important; }
   #editor { display: block !important; }
   .paper { max-width: none !important; margin: 0 !important; padding: 0 !important; font-size: 14.5px !important; }
   .ProseMirror p.is-empty:first-child::before { content: none; }

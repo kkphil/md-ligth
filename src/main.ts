@@ -535,6 +535,12 @@ async function run(command: string) {
     case 'image': return insertImageDialog()
     case 'settings': return settingsDialog.open()
     case 'palette': return palette.open()
+    case 'fold':
+    case 'unfold':
+    case 'fold_all':
+    case 'unfold_all':
+      if (mode === 'source') setMode('rich')
+      return editor.fold(command)
     case 'toggle_sidebar': return sidebar.toggle('files')
     case 'outline': return sidebar.toggle('outline')
     case 'add_folder': return sidebar.openFolder()

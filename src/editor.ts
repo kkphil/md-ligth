@@ -38,6 +38,7 @@ import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/k
 import { code, configurePrism } from './extensions/code'
 import { configureSerializer, frontMatterValue, markdownExtras } from './extensions/markdown'
 import { insertMathBlock, insertMathInline, math } from './extensions/math'
+import { foldAll, foldCurrent, folding, unfoldAll, unfoldCurrent } from './extensions/fold'
 import { linkEditor, slashMenu } from './extensions/popups'
 import { createTable, tables } from './extensions/table'
 import { IMAGE_EXT } from './images'
@@ -316,6 +317,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     .use(pipeTable)
     .use(taskToggle)
     .use(headingHint)
+    .use(folding)
     .use(placeholder)
     .use(imageView)
     .use(interactions)
@@ -559,6 +561,16 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
         return !node.isTextblock
       })
       return { text, paragraphs }
+    },
+
+    /** Section folding (view only, not saved). */
+    fold(action: 'fold' | 'unfold' | 'fold_all' | 'unfold_all') {
+      const v = view()
+      if (action === 'fold') foldCurrent(v)
+      else if (action === 'unfold') unfoldCurrent(v)
+      else if (action === 'fold_all') foldAll(v)
+      else unfoldAll(v)
+      v.focus()
     },
 
     posAtCoords(left: number, top: number) {
