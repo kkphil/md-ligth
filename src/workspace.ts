@@ -17,6 +17,10 @@ export const workspace = {
     return invoke<DirEntry[]>('list_dir', { dir })
   },
 
+  async quickOpenFiles(): Promise<string[]> {
+    return invoke('quick_open_files')
+  },
+
   /** Creates an empty Markdown file (never overwrites) and returns its path. */
   async createFile(dir: string, name: string): Promise<string> {
     return invoke<string>('create_file', { dir, name })

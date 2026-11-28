@@ -158,6 +158,7 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 | Kürzel | Aktion |
 | --- | --- |
 | ⌘N / ⌘O | Neues Fenster / Datei öffnen |
+| ⇧⌘P | Dateien aus Recent und angehefteten Ordnern schnell öffnen |
 | ⌘S / ⇧⌘S | Speichern / Speichern unter |
 | ⌘F | Im Dokument suchen und ersetzen, ↩ / ⇧↩ zum nächsten / vorherigen Treffer |
 | ⇧⌘E | Als PDF exportieren |

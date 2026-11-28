@@ -8,6 +8,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
 import { createFindBar, createSourceHighlights, findRanges } from './find'
+import { createQuickOpen } from './quick-open'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
 import { fileName, isMac, platform } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
@@ -170,6 +171,7 @@ const findBar = createFindBar($('titlebar'), {
   },
   focusEditor: () => mode === 'source' ? sourceEl.focus() : editor.focus(),
 })
+const quickOpen = createQuickOpen((path) => void openPath(path, { replace: true }))
 
 // ---------------------------------------------------------------------------
 // Title, status bar, word count
@@ -522,6 +524,7 @@ async function run(command: string) {
   switch (command) {
     case 'new': return platform.newWindow()
     case 'open': return openDialog()
+    case 'quick_open': return quickOpen()
     case 'find': return findBar.open()
     case 'save': return void saveFile()
     case 'save_as': return void saveAs()

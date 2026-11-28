@@ -106,6 +106,45 @@ body {
 .find-replace { display: flex; gap: 5px; justify-content: flex-end; width: 100%; }
 .find-hit { background: rgba(219, 154, 41, .35); color: inherit; }
 .find-hit.active { background: rgba(219, 154, 41, .65); }
+
+.quick-open {
+  width: min(580px, calc(100vw - 32px));
+  max-height: min(65vh, 460px);
+  margin: 12vh auto auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.quick-open[open] { display: flex; flex-direction: column; }
+.quick-open::backdrop { background: rgb(0 0 0 / .25); }
+.quick-open input {
+  width: 100%;
+  padding: 9px 10px;
+  margin-bottom: 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+.quick-open [role=listbox] { overflow: auto; }
+.quick-open [role=option] {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.quick-open [role=option]:hover { background: var(--hover); }
+.quick-open [aria-selected=true] { background: var(--selection); }
+.quick-open span, .quick-open small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.quick-open small, .quick-open p { color: var(--muted); }
+.quick-open p { margin: 8px 10px; font-size: 13px; }
 .source-find-marks {
   position: absolute;
   margin: 0 !important;

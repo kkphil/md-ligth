@@ -338,6 +338,33 @@ async fn list_dir(dir: String) -> Result<Vec<DirEntry>, String> {
     Ok(entries)
 }
 
+/// Walks the pinned folders once per Quick Open session without following directory symlinks.
+#[tauri::command]
+async fn quick_open_files(app: AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dirs: Vec<_> = read_list(&app, PathList::Folders).into_iter().map(PathBuf::from).collect();
+        let mut files = HashSet::new();
+        let mut seen_dirs = HashSet::new();
+        while let Some(dir) = dirs.pop() {
+            if !seen_dirs.insert(dir.clone()) { continue; }
+            let Ok(entries) = std::fs::read_dir(dir) else { continue };
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().starts_with('.') { continue; }
+                let path = entry.path();
+                let Ok(kind) = entry.file_type() else { continue };
+                if kind.is_dir() {
+                    dirs.push(path);
+                } else if is_markdown(&path) && (kind.is_file() || (kind.is_symlink() && path.is_file())) {
+                    files.insert(path.to_string_lossy().into_owned());
+                }
+            }
+        }
+        let mut files: Vec<_> = files.into_iter().collect();
+        files.sort_unstable();
+        files
+    }).await.map_err(err)
+}
+
 /// Creates an empty `name` (adds `.md`, never overwrites: `Untitled-1.md` …) in `dir`.
 #[tauri::command]
 async fn create_file(dir: String, name: String) -> Result<String, String> {
@@ -744,6 +771,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file = SubmenuBuilder::new(app, "File")
         .item(&item("new", "New", Some("CmdOrCtrl+N"))?)
         .item(&item("open", "Open…", Some("CmdOrCtrl+O"))?)
+        .item(&item("quick_open", "Quick Open…", Some("CmdOrCtrl+Shift+P"))?)
         .item(&item("add_folder", "Open Folder…", Some("CmdOrCtrl+Shift+O"))?)
         .separator()
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
@@ -924,6 +952,7 @@ pub fn run() {
             load_settings,
             save_settings,
             list_dir,
+            quick_open_files,
             create_file,
             rename_file,
             trash_file,
