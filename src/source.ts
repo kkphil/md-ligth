@@ -1,5 +1,6 @@
 /** Helpers for source mode, where the document is edited as plain Markdown in a <textarea>. */
 import type { BlockCommand, InlineCommand } from './editor'
+import { tableCellText } from './clipboard'
 
 /** Replaces a range through execCommand so the change lands on the native undo stack. */
 export function replace(el: HTMLTextAreaElement, start: number, end: number, text: string, selStart?: number, selEnd?: number) {
@@ -18,6 +19,18 @@ function lineBounds(value: string, from: number, to = from) {
   let end = value.indexOf('\n', to)
   if (end === -1) end = value.length
   return { start, end }
+}
+
+export function inFencedCode(el: HTMLTextAreaElement): boolean {
+  const { start } = lineBounds(el.value, el.selectionStart)
+  let fence: string | undefined
+  for (const line of el.value.slice(0, start).split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!marker) continue
+    if (!fence) fence = marker[1]
+    else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = undefined
+  }
+  return fence !== undefined
 }
 
 export function autosize(el: HTMLTextAreaElement) {
@@ -69,6 +82,78 @@ export function table(el: HTMLTextAreaElement, cols: number, rows: number) {
   if (value.slice(start, end).trim() === '') return replace(el, start, end, text, start + 2)
   const insert = `\n\n${text}\n`
   replace(el, end, end, insert, end + 4)
+}
+
+function markdownCells(line: string): { values: string[]; cuts: number[] } | null {
+  if (/^\s{4}|^\s*[>]/.test(line)) return null
+  const pipes: number[] = []
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '\\') i++
+    else if (line[i] === '|') pipes.push(i)
+  }
+  if (!pipes.length) return null
+  const leading = !line.slice(0, pipes[0]).trim()
+  const trailing = pipes[pipes.length - 1] >= line.trimEnd().length - 1
+  if (pipes.length === 1 && leading && trailing) return null
+  const start = leading ? pipes.shift()! + 1 : 0
+  const end = trailing ? pipes.pop()! : line.length
+  const values = [start - 1, ...pipes].map((from, i) => line.slice(from + 1, pipes[i] ?? end).trim())
+  return { values, cuts: pipes }
+}
+
+function markdownGrid(rows: string[][], widths: string[], indent = '') {
+  const line = (cells: string[]) => `${indent}| ${widths.map((_, i) => cells[i] ?? '').join(' | ')} |`
+  const [head, ...body] = rows
+  return [line(head), line(widths), ...(body.length ? body : [[]]).map(line)].join('\n')
+}
+
+export function pasteTable(el: HTMLTextAreaElement, cells: string[][]) {
+  const values = cells.map((row) => row.map((cell) => tableCellText(cell).replace(/[\\\x60*_\[\]<>|~$]/g, '\\$&')))
+  const { value, selectionStart } = el
+  const before = value.slice(0, selectionStart)
+  const current = before.split('\n').length - 1
+  const lines = value.split('\n')
+  const row = markdownCells(lines[current])
+  if (row) {
+    for (let separator = Math.min(current + 1, lines.length - 1); separator > 0; separator--) {
+      const delimiter = markdownCells(lines[separator])
+      if (!delimiter) {
+        if (separator > current) continue
+        break
+      }
+      if (!delimiter.values.every((part) => /^:?-+:?$/.test(part))) continue
+      const header = markdownCells(lines[separator - 1])
+      if (!header || header.values.length !== delimiter.values.length) continue
+      const grid = [header.values]
+      let end = separator + 1
+      for (; end < lines.length; end++) {
+        const body = markdownCells(lines[end])
+        if (!body) break
+        grid.push(body.values)
+      }
+      if (current >= end) break
+      const anchorRow = current < separator ? 0 : Math.max(1, current - separator)
+      const offset = selectionStart - before.lastIndexOf('\n') - 1
+      const column = row.cuts.filter((cut) => cut < offset).length
+      const width = Math.max(delimiter.values.length, column + values[0].length)
+      while (delimiter.values.length < width) delimiter.values.push('---')
+      values.forEach((cells, i) => {
+        const y = anchorRow + i
+        grid[y] ??= []
+        cells.forEach((cell, x) => { grid[y][column + x] = cell })
+      })
+      const start = lines.slice(0, separator - 1).reduce((length, line) => length + line.length + 1, 0)
+      const finish = lines.slice(separator - 1, end).join('\n').length + start
+      return replace(el, start, finish, markdownGrid(grid, delimiter.values, lines[separator - 1].match(/^ */)?.[0]))
+    }
+  }
+  const widths = values[0].map(() => '---')
+  const { start, end } = lineBounds(value, selectionStart, el.selectionEnd)
+  const table = markdownGrid(values, widths)
+  if (value.slice(start, end).trim()) return replace(el, end, end, `\n\n${table}\n`)
+  const prefix = start > 1 && value[start - 2] !== '\n' ? '\n' : ''
+  const suffix = end < value.length && value[end + 1] !== '\n' ? '\n' : ''
+  replace(el, start, end, `${prefix}${table}${suffix}`)
 }
 
 const BLOCK_PREFIX = /^(\s{0,3})(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)?/

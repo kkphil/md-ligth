@@ -246,6 +246,8 @@ Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
   Zeilen**. Die Kopfzeile zählt als erste Zeile. `3x5` und `/tabelle 3:5`
   gehen auch.
 - **Aus Spaltennamen:** `| Name | Alter |` + Enter.
+- **Aus Numbers oder Excel:** Kopierte Zellen werden beim Einfügen zur Tabelle.
+  In einer bestehenden Tabelle beginnt der Bereich an der aktuellen Zelle.
 - **Größe ändern:** Steht der Cursor in einer Tabelle, erscheint eine Leiste
   in der Nähe der Tabelle:
   - **+ Row / + Column:** Zeile darunter bzw. Spalte rechts einfügen

@@ -8,9 +8,12 @@
  * column keeping its alignment.
  */
 import type { Node as PMNode, Schema } from '@milkdown/kit/prose/model'
+import { closeHistory } from '@milkdown/kit/prose/history'
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
+import { CellSelection } from '@milkdown/kit/prose/tables'
+import { tableCellText } from '../clipboard'
 
 export const MAX_COLS = 20
 export const MAX_ROWS = 200
@@ -26,6 +29,22 @@ export function parseTableSize(text: string): { cols: number; rows: number } | n
 function emptyCell(schema: Schema, header: boolean, alignment: unknown = null) {
   const type = header ? schema.nodes.table_header : schema.nodes.table_cell
   return type.create({ alignment }, schema.nodes.paragraph.create())
+}
+
+export function tableFromClipboard(schema: Schema, values: string[][]) {
+  const grid = values.map((row, y) => row.map((value) => {
+    const cell = emptyCell(schema, y === 0)
+    return withCellText(cell, value)
+  }))
+  if (grid.length === 1) grid.push([])
+  return fromGrid(schema, grid)
+}
+
+function withCellText(cell: PMNode, text: string): PMNode {
+  const { schema } = cell.type
+  const value = tableCellText(text)
+  const paragraph = schema.nodes.paragraph.create(null, value ? schema.text(value) : undefined)
+  return cell.type.create(cell.attrs, paragraph, cell.marks)
 }
 
 /** A table with `cols` columns and `rows` rows, the first of which is the header. */
@@ -48,7 +67,7 @@ function toGrid(table: PMNode): PMNode[][] {
 /** Builds a table from rows of cells, converting cells to header/body type as needed. */
 function fromGrid(schema: Schema, grid: PMNode[][]) {
   const { table, table_header_row, table_row, table_header, table_cell } = schema.nodes
-  const width = Math.max(...grid.map((r) => r.length))
+  const width = grid.reduce((max, row) => Math.max(max, row.length), 0)
   const alignments = grid[0].map((cell) => cell.attrs.alignment)
   const rows = grid.map((cells, r) => {
     const header = r === 0
@@ -66,17 +85,37 @@ interface TableContext { table: PMNode; pos: number; row: number; col: number }
 
 /** The table around the caret, and the caret's row and column in it. */
 export function tableAt(state: EditorState): TableContext | null {
-  const { $from } = state.selection
+  const $from = state.selection instanceof CellSelection ? state.selection.$anchorCell : state.selection.$from
   for (let d = $from.depth; d > 0; d--) {
     if ($from.node(d).type.name !== 'table') continue
     return {
       table: $from.node(d),
       pos: $from.before(d),
       row: d + 1 <= $from.depth ? $from.index(d) : 0,
-      col: d + 2 <= $from.depth ? $from.index(d + 1) : 0,
+      col: d + 1 <= $from.depth ? $from.index(d + 1) : 0,
     }
   }
   return null
+}
+
+/** Writes the copied region starting at the caret, expanding the table when needed. */
+export function pasteIntoTable(view: EditorView, values: string[][]): boolean {
+  const { state } = view
+  const ctx = tableAt(state)
+  if (!ctx) return false
+  const grid = toGrid(ctx.table)
+  const width = Math.max(grid[0].length, ctx.col + values[0].length)
+  const height = Math.max(grid.length, ctx.row + values.length)
+  while (grid.length < height) grid.push([])
+  grid.forEach((row, y) => {
+    while (row.length < width) row.push(emptyCell(state.schema, y === 0, grid[0][row.length]?.attrs.alignment))
+  })
+  values.forEach((row, y) => row.forEach((cell, x) => {
+    const dest = grid[ctx.row + y]
+    dest[ctx.col + x] = withCellText(dest[ctx.col + x], cell)
+  }))
+  view.dispatch(closeHistory(replaceTable(state, ctx, grid, ctx.row, ctx.col)))
+  return true
 }
 
 /** Position inside the paragraph of cell (row, col) of the table at `tablePos`. */

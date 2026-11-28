@@ -30,6 +30,7 @@ import { indent } from '@milkdown/kit/plugin/indent'
 import { trailing, trailingConfig } from '@milkdown/kit/plugin/trailing'
 import { cursor } from '@milkdown/kit/plugin/cursor'
 import { toggleMark } from '@milkdown/kit/prose/commands'
+import { closeHistory } from '@milkdown/kit/prose/history'
 import { keymap } from '@milkdown/kit/prose/keymap'
 import { Fragment, type Node as PMNode, type Schema, type Slice } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey, Selection, TextSelection } from '@milkdown/kit/prose/state'
@@ -39,7 +40,8 @@ import { code, configurePrism } from './extensions/code'
 import { configureSerializer, frontMatterValue, markdownExtras } from './extensions/markdown'
 import { insertMathBlock, insertMathInline, math } from './extensions/math'
 import { linkEditor, slashMenu } from './extensions/popups'
-import { createTable, tables } from './extensions/table'
+import { createTable, pasteIntoTable, tableFromClipboard, tables } from './extensions/table'
+import { readClipboardTable } from './clipboard'
 import { IMAGE_EXT } from './images'
 import { findRanges, revealMatch, type FindRange } from './find'
 
@@ -268,6 +270,17 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     key: new PluginKey('mdl-interactions'),
     props: {
       handleDOMEvents: {
+        paste: (view, event) => {
+          if (view.state.selection.$from.parent.type.spec.code) return false
+          const cells = readClipboardTable(event.clipboardData)
+          if (!cells) return false
+          event.preventDefault()
+          if (!pasteIntoTable(view, cells)) {
+            const tr = view.state.tr.replaceSelectionWith(tableFromClipboard(view.state.schema, cells), false)
+            view.dispatch(closeHistory(tr).scrollIntoView())
+          }
+          return true
+        },
         click: (_view, event) => {
           if (event.button !== 0 || event.shiftKey || event.altKey || !window.getSelection()?.isCollapsed) return false
           const href = (event.target as HTMLElement | null)?.closest('a')?.getAttribute('href')

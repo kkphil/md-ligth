@@ -9,6 +9,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
 import { createFindBar, createSourceHighlights, findRanges } from './find'
 import { createQuickOpen } from './quick-open'
+import { readClipboardTable } from './clipboard'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
 import { fileName, isMac, platform } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
@@ -591,6 +592,13 @@ sourceEl.addEventListener('input', () => {
   scheduleRefresh()
 })
 sourceEl.addEventListener('keydown', (e) => source.handleKey(sourceEl, e))
+sourceEl.addEventListener('paste', (event) => {
+  if (source.inFencedCode(sourceEl)) return
+  const rows = readClipboardTable(event.clipboardData)
+  if (!rows) return
+  event.preventDefault()
+  source.pasteTable(sourceEl, rows)
+})
 // Handle clicks in the paper's bottom padding before the browser places its own selection.
 scroller.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return
