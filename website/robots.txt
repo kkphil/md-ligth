@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /stats.html
 
-Sitemap: https://kkphil.github.io/md-ligth/sitemap.xml
+Sitemap: https://md-light.example.com/sitemap.xml
