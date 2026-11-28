@@ -60,6 +60,7 @@ export interface EditorOptions {
   resolveImage: (src: string) => string
   /** Opens a link the user ⌘/Ctrl-clicked. */
   openLink: (href: string) => void
+  openLocalLink: (href: string) => boolean
   /** A command picked from the `/` menu. */
   onCommand: (id: string) => void
   /** Image files pasted from the clipboard (screenshots, copied images). */
@@ -262,17 +263,20 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     }
   })
 
-  // ⌘/Ctrl-click opens links; pasted images go through the image rules.
+  // Local links open on click; external links use ⌘/Ctrl-click.
   const interactions = $prose(() => new Plugin({
     key: new PluginKey('mdl-interactions'),
     props: {
       handleDOMEvents: {
         click: (_view, event) => {
-          const a = (event.target as HTMLElement | null)?.closest('a')
-          if (!a || !(event.metaKey || event.ctrlKey)) return false
+          if (event.button !== 0 || event.shiftKey || event.altKey || !window.getSelection()?.isCollapsed) return false
+          const href = (event.target as HTMLElement | null)?.closest('a')?.getAttribute('href')
+          if (!href) return false
+          if (!opts.openLocalLink(href)) {
+            if (!(event.metaKey || event.ctrlKey)) return false
+            opts.openLink(href)
+          }
           event.preventDefault()
-          const href = a.getAttribute('href')
-          if (href) opts.openLink(href)
           return true
         },
       },
@@ -293,7 +297,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     },
   }))
 
-  const links = linkEditor(opts.openLink)
+  const links = linkEditor((href) => { if (!opts.openLocalLink(href)) opts.openLink(href) })
 
   const editor = await Editor.make()
     .config((ctx) => {

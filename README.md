@@ -220,6 +220,9 @@ Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
 
 - **Öffnen:** per Doppelklick im Finder, „Öffnen mit“, ⌘O, Ziehen auf das
   Dock-Icon oder ins Fenster, oder über die Seitenleiste.
+- **Lokale Markdown-Links:** `[Übung 3](./uebung-3.md)` öffnet beim Anklicken
+  die verlinkte Datei in md-light. Relative Pfade beziehen sich auf den Ordner
+  des Dokuments.
 - **Löschen:** Ein Rechtsklick auf eine Datei in der Seitenleiste öffnet
   **Move to Trash…**. Nach der Bestätigung liegt die Datei im macOS-Papierkorb.
   Ungespeicherte Änderungen bleiben als unbenanntes Dokument geöffnet.

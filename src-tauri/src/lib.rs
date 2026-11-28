@@ -108,6 +108,9 @@ async fn open_document(
     reuse_window: bool,
 ) -> Result<Option<String>, String> {
     if !reuse_window {
+        if !std::fs::metadata(&path).map_err(err)?.is_file() {
+            return Err("The path is not a regular file.".into());
+        }
         open_window(&app, Some(path)).map_err(err)?;
         return Ok(None);
     }

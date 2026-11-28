@@ -35,6 +35,24 @@ export const join = (...parts: string[]) => normalize(parts.filter(Boolean).join
 /** Absolute `base`-relative resolution: `resolve('/a/b', '../c')` → `/a/c`. */
 export const resolve = (base: string, p: string) => (isAbsolute(p) ? normalize(p) : join(base, p))
 
+/** Decodes a local Markdown link while leaving network URLs to the normal link handler. */
+export function markdownLinkPath(href: string): string | null {
+  let path = href.trim().split(/[?#]/, 1)[0]
+  try {
+    if (/^file:/i.test(path)) {
+      const url = new URL(path)
+      if (url.hostname && url.hostname !== 'localhost') return null
+      path = url.pathname.replace(/^\/(?=[a-z]:\/)/i, '')
+    } else if (path.startsWith('//') || (!isAbsolute(path) && /^[a-z][a-z\d+.-]*:/i.test(path))) {
+      return null
+    }
+    path = decodeURIComponent(path)
+  } catch {
+    return null
+  }
+  return /\.(md|markdown|mdown|mkd|txt)$/i.test(path) ? path : null
+}
+
 /** Relative path from directory `from` to `to` (both absolute). */
 export function relative(from: string, to: string) {
   const a = normalize(from).split('/')
