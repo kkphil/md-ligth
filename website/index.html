@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>md-light — Markdown Reader &amp; Writer for Mac with Quick Look</title>
+  <meta name="description" content="Free, lightweight Markdown editor for Mac. Type Markdown and see it formatted instantly, like Typora — with LaTeX, tables and Quick Look preview for .md files.">
+  <meta name="keywords" content="markdown editor mac, markdown reader mac, markdown writer, quick look markdown, quicklook md mac, md viewer macos, typora alternative, wysiwyg markdown, free markdown app, lecture notes">
+  <link rel="canonical" href="https://kkphil.github.io/md-ligth/">
+  <meta name="theme-color" content="#FDF0D5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#003049" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="md-light">
+  <meta property="og:title" content="md-light — Markdown, formatted as you type">
+  <meta property="og:description" content="A free, lightweight Markdown reader & writer for Mac, with Quick Look preview for .md files.">
+  <meta property="og:url" content="https://kkphil.github.io/md-ligth/">
+  <meta property="og:image" content="https://kkphil.github.io/md-ligth/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="md-light — Markdown, formatted as you type">
+  <meta name="twitter:description" content="A free, lightweight Markdown reader & writer for Mac, with Quick Look preview for .md files.">
+  <meta name="twitter:image" content="https://kkphil.github.io/md-ligth/og.png">
+
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "md-light",
+    "description": "A free, lightweight Markdown reader and writer for macOS that formats Markdown as you type, with LaTeX math, tables, Mermaid diagrams, PDF export and a Quick Look preview for .md files.",
+    "applicationCategory": "ProductivityApplication",
+    "applicationSubCategory": "Markdown editor",
+    "operatingSystem": "macOS 12 or later",
+    "softwareVersion": "0.1.0",
+    "url": "https://kkphil.github.io/md-ligth/",
+    "downloadUrl": "https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg",
+    "image": "https://kkphil.github.io/md-ligth/og.png",
+    "screenshot": "https://kkphil.github.io/md-ligth/img/app-light.webp",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Phil", "url": "https://krth.dev/" },
+    "codeRepository": "https://github.com/kkphil/md-ligth"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      { "@type": "Question", "name": "Is md-light free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. md-light is free and open source under the MIT license. There is no account, no subscription and no tracking." } },
+      { "@type": "Question", "name": "How do I preview Markdown files with Quick Look on a Mac?", "acceptedAnswer": { "@type": "Answer", "text": "Install md-light and open it once. Then select any .md file in Finder and press the space bar: the file is shown formatted, with headings, tables, LaTeX math and images, instead of raw text. If it does not appear, enable md-light Preview in System Settings → General → Login Items & Extensions → Quick Look." } },
+      { "@type": "Question", "name": "Is md-light a Typora alternative?", "acceptedAnswer": { "@type": "Answer", "text": "md-light follows the same idea as Typora: one window where Markdown is formatted while you type, without a separate preview pane. It is free, smaller, and adds lecture-note features such as a Today button, section folding and a command palette." } },
+      { "@type": "Question", "name": "Why does macOS say it cannot verify md-light?", "acceptedAnswer": { "@type": "Answer", "text": "md-light is not notarized by Apple yet. Open it once via System Settings → Privacy & Security → Open Anyway (or right-click the app → Open on older macOS versions). This is only needed the first time." } },
+      { "@type": "Question", "name": "Does md-light change my Markdown files?", "acceptedAnswer": { "@type": "Answer", "text": "No. md-light saves plain Markdown that Typora, Obsidian, GitHub and any text editor can read. Images are stored next to your notes, for example in ./_assets." } },
+      { "@type": "Question", "name": "Which Macs are supported?", "acceptedAnswer": { "@type": "Answer", "text": "md-light runs on macOS 12 Monterey or later, on Apple Silicon and Intel Macs." } }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <a class="brand" href="#top" aria-label="md-light home">
+      <img src="img/icon-256.png" width="28" height="28" alt="">
+      <span>md-light</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="#features">features</a>
+      <a href="#quick-look">quick&nbsp;look</a>
+      <a href="#faq">faq</a>
+      <a href="https://github.com/kkphil/md-ligth" rel="noopener">github</a>
+      <a class="btn btn-small" href="#download">download</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ============================================================ hero -->
+    <section class="hero" id="top">
+      <canvas class="glyphs" aria-hidden="true"></canvas>
+      <div class="hero-text">
+        <p class="eyebrow">/* free &amp; open source · for mac */</p>
+        <h1>Markdown,<br><span class="ink-soft">formatted as you type.</span></h1>
+        <p class="lead">
+          md-light is a lightweight <strong>Markdown reader &amp; writer for Mac</strong>.
+          Type <code>### </code> and it becomes a heading, <code>**bold**</code> turns bold,
+          <code>$x^2$</code> turns into math — and every <code>.md</code> file gets a
+          formatted <strong>Quick Look</strong> preview in Finder.
+        </p>
+        <div class="cta">
+          <a class="btn btn-primary dmg-link" href="https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1v9m0 0L4.5 6.5M8 10l3.5-3.5M2 12.5V14h12v-1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download for Mac
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/kkphil/md-ligth" rel="noopener">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0z"/></svg>
+            View on GitHub
+          </a>
+        </div>
+        <p class="meta">v0.1.0 · macOS 12+ · Apple Silicon &amp; Intel · MIT license</p>
+      </div>
+
+      <!-- Live demo: what typing in md-light feels like -->
+      <figure class="window demo" aria-label="Animated demo: Markdown is formatted while it is typed">
+        <div class="window-bar">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="window-title"><span class="doc-icon" aria-hidden="true"></span><span class="demo-name">Lecture 08</span><span class="demo-edited"> — Edited</span></span>
+          <span class="window-words"><span class="demo-words">0</span> Words</span>
+        </div>
+        <div class="demo-doc" aria-hidden="true"></div>
+        <noscript><p class="demo-noscript">Type <code># Title</code> and it becomes a heading.</p></noscript>
+      </figure>
+    </section>
+
+    <!-- ======================================================= intro -->
+    <section class="split" id="features">
+      <div class="split-text">
+        <p class="caption">/* readable &amp; writable */</p>
+        <h2>One window.<br>No preview pane.</h2>
+        <p>
+          Most Markdown editors split your screen into source and preview. md-light shows only the result,
+          the way <em>Typora</em> made popular: you write Markdown, you read a document.
+          Put the caret on a heading and its <code>##</code> appears in the margin; press <kbd>⌘</kbd><kbd>/</kbd> for the raw source any time.
+        </p>
+        <ul class="ticks">
+          <li><b>Distraction free</b> — no toolbars, no buttons in your text.</li>
+          <li><b>Plain files</b> — saves standard Markdown that Obsidian, GitHub and Typora read.</li>
+          <li><b>Native &amp; tiny</b> — a real Mac app built with Tauri, not a 300 MB browser.</li>
+        </ul>
+      </div>
+      <picture class="shot">
+        <source srcset="img/app-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="img/app-light.webp" width="2000" height="1250" loading="lazy" decoding="async"
+             alt="md-light Markdown editor on macOS showing lecture notes with a heading, highlighted text, inline LaTeX math, a pasted lecture slide and a sidebar of course folders">
+      </picture>
+    </section>
+
+    <!-- ===================================================== features -->
+    <section class="features" aria-labelledby="everything">
+      <p class="caption center">/* everything a note needs */</p>
+      <h2 id="everything" class="center">Small app. Serious Markdown.</h2>
+      <ul class="grid">
+        <li><span class="glyph">#</span><h3>Live formatting</h3><p>Headings, lists, quotes, <b>bold</b>, <mark>==highlight==</mark> and links render the moment you type them.</p></li>
+        <li><span class="glyph">$$</span><h3>LaTeX math</h3><p>Inline <code>$…$</code> and display <code>$$</code> formulas, rendered with KaTeX. The source shows while your caret is inside.</p></li>
+        <li><span class="glyph">|</span><h3>Real tables</h3><p><code>/table 3:5</code> creates a 3 × 5 table. Add or remove rows and columns, or pick a new size from a grid.</p></li>
+        <li><span class="glyph">⧉</span><h3>Diagrams</h3><p>Write a <code>```mermaid</code> block and see the flowchart right below it.</p></li>
+        <li><span class="glyph">{}</span><h3>Code blocks</h3><p>Syntax highlighting for 35+ languages, with a language field like Typora’s.</p></li>
+        <li><span class="glyph">ⓘ</span><h3>Callouts</h3><p>GitHub-style <code>&gt; [!NOTE]</code>, <code>[!TIP]</code> and <code>[!WARNING]</code> boxes, plus footnotes and <code>[TOC]</code>.</p></li>
+        <li><span class="glyph">›</span><h3>Fold sections</h3><p>Collapse everything under a heading. Long lectures become a tidy outline.</p></li>
+        <li><span class="glyph">⌘</span><h3>Command palette</h3><p><kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> finds every command, file and heading. Type “pdf”, press return.</p></li>
+        <li><span class="glyph">→</span><h3>Text shortcuts</h3><p><code>-&gt;</code> becomes →, <code>!=</code> becomes ≠. Add your own in Settings.</p></li>
+        <li><span class="glyph">▣</span><h3>Images done right</h3><p>Paste a screenshot and it is saved to <code>./_assets</code> next to your note, like Typora does.</p></li>
+        <li><span class="glyph">⎙</span><h3>PDF export</h3><p>One shortcut, clean pages — formulas, tables and diagrams included.</p></li>
+        <li><span class="glyph">⌕</span><h3>Find &amp; replace</h3><p>Search and replace in the document, in both the formatted view and the source.</p></li>
+      </ul>
+    </section>
+
+    <!-- ===================================================== showcase -->
+    <section class="showcase">
+      <article class="row">
+        <div class="row-text">
+          <p class="caption">/* type / for everything */</p>
+          <h2>A menu at your fingertips.</h2>
+          <p>Type <kbd>/</kbd> at the start of a line to insert headings, to-do lists, callouts, formulas, tables, images or diagrams — like in Notion, but the result is still plain Markdown.</p>
+        </div>
+        <img class="crop" src="img/slash.webp" width="1200" height="943" loading="lazy" decoding="async" alt="The slash menu in md-light listing Text, Heading 1 to 3, bulleted, numbered and to-do lists and Quote">
+      </article>
+      <article class="row reverse">
+        <div class="row-text">
+          <p class="caption">/* tables that grow */</p>
+          <h2>Resize tables without counting pipes.</h2>
+          <p>Put the caret in a table and a toolbar appears: add a row, add a column, delete one, or choose a new size from a grid. <kbd>Tab</kbd> in the last cell adds a row.</p>
+        </div>
+        <img class="crop" src="img/table.webp" width="962" height="442" loading="lazy" decoding="async" alt="A Markdown table in md-light with a toolbar for adding and removing rows and columns">
+      </article>
+      <article class="row">
+        <div class="row-text">
+          <p class="caption">/* ⇧⌘P */</p>
+          <h2>Never hunt for a shortcut again.</h2>
+          <p>The command palette searches every command, every note in your folders and — after <code>#</code> — every heading of the open document. Fuzzy, fast, keyboard first.</p>
+        </div>
+        <img class="crop" src="img/palette.webp" width="1360" height="1046" loading="lazy" decoding="async" alt="The md-light command palette showing lecture notes and commands for the query lec">
+      </article>
+      <article class="row reverse">
+        <div class="row-text">
+          <p class="caption">/* fold what you’re done with */</p>
+          <h2>Ninety minutes of notes, one screen.</h2>
+          <p>Hover a heading and click the arrow to fold its section. A small <code>⋯ 3</code> shows what is hidden. Your file never changes — folding is just a view.</p>
+        </div>
+        <img class="crop" src="img/fold.webp" width="1500" height="453" loading="lazy" decoding="async" alt="Two folded sections in md-light with badges showing the number of hidden blocks">
+      </article>
+    </section>
+
+    <!-- =================================================== quick look -->
+    <section class="quicklook" id="quick-look">
+      <div class="ql-text">
+        <p class="caption">/* press space */</p>
+        <h2>Quick Look for Markdown on Mac.</h2>
+        <p>
+          macOS shows <code>.md</code> files as raw text when you press the space bar in Finder.
+          md-light ships a <strong>Quick Look extension</strong> that previews Markdown the way it is meant to be read:
+          headings, tables, task lists, syntax-highlighted code, LaTeX formulas, callouts and the images next to your file.
+        </p>
+        <p class="small">Works in Finder, on the desktop and in every app that uses Quick Look — light and dark.</p>
+      </div>
+      <figure class="window ql-window">
+        <div class="window-bar ql-bar">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="window-title">Lecture 07.md</span>
+          <span class="ql-open">Open with md-light</span>
+        </div>
+        <picture>
+          <source srcset="img/quicklook-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="img/quicklook-light.webp" width="1600" height="1191" loading="lazy" decoding="async"
+               alt="Quick Look preview of a Markdown file in macOS Finder, showing the formatted note with a heading, highlighted words, math and an image">
+        </picture>
+      </figure>
+    </section>
+
+    <!-- ============================================ lecture notes -->
+    <section class="notes">
+      <div class="notes-inner">
+        <p class="caption center">/* made in a lecture hall */</p>
+        <h2 class="center">Built for taking notes, fast.</h2>
+        <ol class="steps">
+          <li><span class="step-key">⌘T</span><h3>Today’s note</h3><p>One click in the sidebar opens <code>VL_26_11_28.md</code> in your course folder — created if it doesn’t exist yet.</p></li>
+          <li><span class="step-key">⌘V</span><h3>Paste the slide</h3><p>Screenshots land on their own line, saved to <code>./_assets</code>. The caret waits on the next line.</p></li>
+          <li><span class="step-key">$$</span><h3>Keep up with the math</h3><p>Formulas, arrows and symbols as fast as you can type them.</p></li>
+          <li><span class="step-key">⇧⌘E</span><h3>Share as PDF</h3><p>Or hand the plain Markdown to any other tool. It’s just files.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- =========================================================== faq -->
+    <section class="faq" id="faq">
+      <p class="caption center">/* questions */</p>
+      <h2 class="center">Frequently asked questions</h2>
+      <div class="faq-list">
+        <details>
+          <summary>Is md-light free?</summary>
+          <p>Yes. md-light is free and open source under the MIT license. No account, no subscription, no tracking — the app does not phone home.</p>
+        </details>
+        <details>
+          <summary>How do I preview Markdown files with Quick Look?</summary>
+          <p>Install md-light and open it once. Then select any <code>.md</code> file in Finder and press <kbd>space</kbd>. If you still see raw text, enable <b>md-light Preview</b> in <i>System Settings → General → Login Items &amp; Extensions → Quick Look</i>.</p>
+        </details>
+        <details>
+          <summary>Is md-light a Typora alternative?</summary>
+          <p>It follows the same idea: one window where Markdown is formatted while you type, no preview pane. md-light is free, small, and adds things like section folding, a command palette, text shortcuts and a Today button for lecture notes.</p>
+        </details>
+        <details>
+          <summary>macOS says it can’t verify the developer. What now?</summary>
+          <p>md-light isn’t notarized by Apple yet. The first time, open <i>System Settings → Privacy &amp; Security</i> and click <b>Open Anyway</b> next to md-light (on older macOS: right-click the app → <b>Open</b>). After that it opens like any other app.</p>
+        </details>
+        <details>
+          <summary>Will it change my existing notes?</summary>
+          <p>No. md-light reads and writes plain Markdown, so notes from Typora, Obsidian or GitHub open as they are. Images stay where your notes point to.</p>
+        </details>
+        <details>
+          <summary>Which Macs are supported?</summary>
+          <p>macOS 12 Monterey or later, on Apple Silicon and Intel.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- ====================================================== download -->
+    <section class="download" id="download">
+      <img class="big-icon" src="img/icon-512.png" width="160" height="160" alt="md-light app icon: a feather pen">
+      <h2>want md-light ?</h2>
+      <p class="sub">A minimal Markdown reader &amp; writer for Mac. Free, forever.</p>
+      <div class="cta center">
+        <a class="btn btn-primary dmg-link" href="https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1v9m0 0L4.5 6.5M8 10l3.5-3.5M2 12.5V14h12v-1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download md-light.dmg
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/kkphil/md-ligth" rel="noopener">Source on GitHub</a>
+      </div>
+      <ol class="install">
+        <li>Open the <code>.dmg</code> and drag <b>md-light</b> into <b>Applications</b>.</li>
+        <li>First launch: <i>System Settings → Privacy &amp; Security → Open Anyway</i>.</li>
+        <li>Done. Press <kbd>space</kbd> on any <code>.md</code> file in Finder.</li>
+      </ol>
+      <p class="small">Prefer building it yourself? <a href="https://github.com/kkphil/md-ligth#installation">Install from source</a> with <code>npm run app:install</code>.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span><span class="star" aria-hidden="true">✱</span> md-light · <a href="https://github.com/kkphil/md-ligth/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/kkphil/md-ligth">github</a> · made by <a href="https://krth.dev/">krth.dev</a></span>
+    <span class="small">Not affiliated with Typora.</span>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kkphil.github.io/md-ligth/sitemap.xml
