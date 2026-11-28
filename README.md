@@ -226,6 +226,8 @@ Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
 - **Mehrere Dokumente:** Bereits geöffnete Dateien holen ihr Fenster nach
   vorn. Weitere Dateien nutzen ein leeres Fenster oder öffnen ein neues.
   Mit ⌘N öffnest du ein leeres Fenster.
+- **Neustart:** Offene gespeicherte Dateien öffnen sich erneut an ihrer letzten
+  Scrollposition, auch im Quelltext-Modus.
 - **Ungespeicherte Änderungen** werden beim Schließen, beim Beenden und beim
   Wechsel zu einer anderen Datei abgefragt.
 - **Auto-Save** lässt sich in den Einstellungen einschalten.

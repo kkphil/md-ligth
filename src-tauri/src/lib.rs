@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 #[cfg(target_os = "macos")]
@@ -24,17 +24,31 @@ struct AppState {
     documents: Mutex<HashMap<String, OpenDocument>>,
     /// Labels of windows with unsaved changes, so quitting can ask about each one.
     dirty: Mutex<HashSet<String>>,
+    quitting: AtomicBool,
 }
 
 struct OpenDocument {
     path: String,
     identity: PathBuf,
+    view: DocumentView,
+}
+
+#[derive(Clone, Copy, Default, serde::Deserialize, serde::Serialize)]
+struct DocumentView {
+    scroll_top: f64,
+    source: bool,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct SessionDocument {
+    path: String,
+    view: DocumentView,
 }
 
 impl OpenDocument {
     fn new(path: String) -> Self {
         let identity = document_identity(&path);
-        Self { path, identity }
+        Self { path, identity, view: DocumentView::default() }
     }
 }
 
@@ -108,11 +122,24 @@ fn record_document(window: WebviewWindow, state: State<AppState>, path: Option<S
         if !Path::new(&path).is_file() {
             return Err("The document is no longer at this path.".into());
         }
-        documents.insert(window.label().into(), OpenDocument::new(path));
+        let mut document = OpenDocument::new(path);
+        if let Some(previous) = documents.get(window.label()) {
+            document.view = previous.view;
+        }
+        documents.insert(window.label().into(), document);
     } else {
         documents.remove(window.label());
     }
     Ok(())
+}
+
+#[tauri::command]
+fn record_view(window: WebviewWindow, app: AppHandle, path: String, scroll_top: f64, source: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut documents = state.documents.lock().unwrap();
+    let Some(document) = documents.get_mut(window.label()).filter(|document| document.path == path) else { return Ok(()) };
+    document.view = DocumentView { scroll_top: scroll_top.max(0.0), source };
+    write_session(&app, &documents)
 }
 
 #[tauri::command]
@@ -426,6 +453,7 @@ async fn trash_file(app: AppHandle, path: String) -> Result<(), String> {
                 removed_paths.push(open.path.clone());
                 false
             });
+            let _ = write_session(&app, &documents);
         }
         let _ = app.emit("files-trashed", removed_paths);
         Ok(())
@@ -652,6 +680,31 @@ fn document_identity(path: &str) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(absolute(path)))
 }
 
+fn session_path(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_config_dir()?.join("open-documents.json"))
+}
+
+fn read_session(app: &AppHandle) -> Vec<SessionDocument> {
+    session_path(app).ok()
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn write_session(app: &AppHandle, documents: &HashMap<String, OpenDocument>) -> Result<(), String> {
+    let path = session_path(app).map_err(err)?;
+    let mut ordered: Vec<_> = documents.iter().collect();
+    ordered.sort_by_key(|(label, _)| label.strip_prefix("doc-").and_then(|n| n.parse::<usize>().ok()));
+    let files: Vec<_> = ordered.into_iter().map(|(_, document)| SessionDocument {
+        path: document.path.clone(),
+        view: document.view,
+    }).collect();
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(err)?; }
+    std::fs::write(&temp, serde_json::to_vec(&files).map_err(err)?).map_err(err)?;
+    std::fs::rename(temp, path).map_err(err)
+}
+
 /// Reserves a document before loading or building a window. If there is already
 /// a window for it, bring that window forward instead.
 fn claim_document(app: &AppHandle, label: &str, path: &str) -> bool {
@@ -672,13 +725,23 @@ fn activate_window(window: &WebviewWindow) {
 }
 
 fn open_window(app: &AppHandle, path: Option<String>) -> tauri::Result<()> {
+    open_window_at(app, path, None)
+}
+
+fn open_window_at(app: &AppHandle, path: Option<String>, restored_view: Option<DocumentView>) -> tauri::Result<()> {
     let label = format!("doc-{}", WINDOW_COUNTER.fetch_add(1, Ordering::SeqCst));
     if path.as_deref().is_some_and(|path| !claim_document(app, &label, path)) {
         return Ok(());
     }
+    if let Some(view) = restored_view {
+        if let Some(document) = app.state::<AppState>().documents.lock().unwrap().get_mut(&label) {
+            document.view = view;
+        }
+    }
     let init = format!(
-        "window.__MDL_INITIAL_FILE__ = {};",
-        serde_json::to_string(&path).unwrap_or_else(|_| "null".into())
+        "window.__MDL_INITIAL_FILE__ = {}; window.__MDL_RESTORED_VIEW__ = {};",
+        serde_json::to_string(&path).unwrap_or_else(|_| "null".into()),
+        serde_json::to_string(&restored_view).unwrap_or_else(|_| "null".into())
     );
 
     let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
@@ -744,7 +807,11 @@ fn request_quit(app: &AppHandle) {
             let _ = window.set_focus();
             let _ = app.emit_to(window.label(), "menu", "quit");
         }
-        None => app.exit(0),
+        None => {
+            state.quitting.store(true, Ordering::SeqCst);
+            let _ = write_session(app, &state.documents.lock().unwrap());
+            app.exit(0);
+        }
     }
 }
 
@@ -900,6 +967,10 @@ fn set_zoom_shortcut() {
 fn handle_menu(app: &AppHandle, event: MenuEvent) {
     let id = event.id().as_ref();
     if id == "quit" {
+        if let Some(window) = focused_window(app) {
+            let _ = app.emit_to(window.label(), "menu", "quit");
+            return;
+        }
         return request_quit(app);
     }
     if let Some(window) = focused_window(app) {
@@ -942,6 +1013,7 @@ pub fn run() {
             new_window,
             open_document,
             record_document,
+            record_view,
             take_pending_files,
             set_dirty,
             continue_quit,
@@ -964,6 +1036,11 @@ pub fn run() {
             documents_dir
         ])
         .setup(|app| {
+            for document in read_session(app.handle()) {
+                if Path::new(&document.path).is_file() {
+                    let _ = open_window_at(app.handle(), Some(document.path), Some(document.view));
+                }
+            }
             // `md-light notes.md` (on macOS files arrive through RunEvent::Opened instead).
             let files: Vec<String> = std::env::args()
                 .skip(1)
@@ -972,7 +1049,7 @@ pub fn run() {
                 .collect();
             if files.is_empty() {
                 #[cfg(not(target_os = "macos"))]
-                open_window(app.handle(), None)?;
+                if app.webview_windows().is_empty() { open_window(app.handle(), None)?; }
             } else {
                 for file in files {
                     open_window(app.handle(), Some(file))?;
@@ -990,7 +1067,12 @@ fn handle_run_event(app: &AppHandle, event: RunEvent) {
     if let RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } = &event {
         let state = app.state::<AppState>();
         state.dirty.lock().unwrap().remove(label);
-        state.documents.lock().unwrap().remove(label);
+        {
+            let mut documents = state.documents.lock().unwrap();
+            if documents.remove(label).is_some() && !state.quitting.load(Ordering::SeqCst) {
+                let _ = write_session(app, &documents);
+            }
+        }
         let pending = state.pending.lock().unwrap().remove(label);
         if let Some(paths) = pending {
             open_files(app, paths);

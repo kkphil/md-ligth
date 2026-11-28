@@ -21,7 +21,10 @@ import { toast } from './toast'
 import { workspace } from './workspace'
 
 declare global {
-  interface Window { __MDL_INITIAL_FILE__?: string | null }
+  interface Window {
+    __MDL_INITIAL_FILE__?: string | null
+    __MDL_RESTORED_VIEW__?: { scroll_top: number; source: boolean } | null
+  }
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -222,6 +225,18 @@ function restoreScroll(ratio: number) {
   scroller.scrollTop = ratio * (scroller.scrollHeight - scroller.clientHeight)
 }
 
+let sessionTimer: number | undefined
+function scheduleSessionView() {
+  clearTimeout(sessionTimer)
+  sessionTimer = window.setTimeout(() => void recordSessionView(), 180)
+}
+
+async function recordSessionView() {
+  clearTimeout(sessionTimer)
+  if (!filePath) return
+  await invoke('record_view', { path: filePath, scrollTop: scroller.scrollTop, source: mode === 'source' }).catch(console.error)
+}
+
 function setMode(next: 'rich' | 'source') {
   if (next === mode) return
   const ratio = scrollRatio()
@@ -247,6 +262,7 @@ function setMode(next: 'rich' | 'source') {
   }
   document.body.dataset.mode = mode
   restoreScroll(ratio)
+  scheduleSessionView()
   refresh()
 }
 
@@ -256,15 +272,15 @@ function setMode(next: 'rich' | 'source') {
 
 function load(path: string, content: string) {
   filePath = path
+  editor.setMarkdown(content)
   if (mode === 'source') {
     sourceEl.value = content
     source.autosize(sourceEl)
     sourceBaseline = content
     sourceBaselineDirty = false
-  } else {
-    editor.setMarkdown(content)
   }
   scroller.scrollTop = 0
+  scheduleSessionView()
   refresh()
   noteFile(path)
 }
@@ -306,6 +322,7 @@ async function moveTo(path: string): Promise<boolean> {
     await workspace.rename(oldPath, path)
     filePath = path
     await invoke('record_document', { path })
+    scheduleSessionView()
     await workspace.renameRecent(oldPath, path)
     refresh()
     noteFile(path)
@@ -388,6 +405,7 @@ async function writeTo(path: string, create = path !== filePath): Promise<boolea
     if (filePath !== originalPath) return false
     filePath = path
     markClean()
+    scheduleSessionView()
     refresh()
     noteFile(path)
     return true
@@ -547,6 +565,7 @@ async function run(command: string) {
     case 'quit': {
       // Sent by the app when quitting with unsaved documents, one window at a time.
       if (await confirmClose()) {
+        await recordSessionView()
         await invoke('set_dirty', { dirty: false })
         await invoke('continue_quit')
       }
@@ -573,6 +592,8 @@ scroller.addEventListener('mousedown', (e) => {
 const win = getCurrentWebviewWindow()
 await win.listen<string[]>('files-trashed', (e) => onFilesTrashed(e.payload))
 const initialFile = window.__MDL_INITIAL_FILE__
+const restoredView = window.__MDL_RESTORED_VIEW__
+if (initialFile && restoredView?.source) setMode('source')
 const initialOpen = initialFile ? openPath(initialFile, { initial: true }) : Promise.resolve()
 await win.listen<string>('menu', (e) => run(e.payload))
 await win.listen('files-pending', () => takePendingFiles())
@@ -591,6 +612,14 @@ await win.onCloseRequested(async (e) => {
   if (!(await confirmClose())) e.preventDefault()
 })
 await initialOpen
+if (restoredView && filePath === initialFile) {
+  // Let the restored editor mode lay out before applying its saved offset.
+  await new Promise<void>((resolve) => requestAnimationFrame(() => {
+    scroller.scrollTop = restoredView.scroll_top
+    scheduleSessionView()
+    resolve()
+  }))
+}
 await takePendingFiles()
 
 async function takePendingFiles() {
@@ -601,4 +630,7 @@ async function takePendingFiles() {
 document.body.dataset.mode = mode
 applySettings(settings)
 refresh()
-editor.focus()
+if (!sourceEl.hidden) sourceEl.focus({ preventScroll: true })
+else editor.focus()
+scroller.addEventListener('scroll', scheduleSessionView, { passive: true })
+window.addEventListener('blur', () => void recordSessionView())
