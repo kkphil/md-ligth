@@ -103,6 +103,27 @@ body {
 .find-bar button:hover:not(:disabled) { background: var(--hover); }
 .find-bar button:disabled { opacity: .45; }
 .find-bar output { min-width: 5em; text-align: center; color: var(--muted); }
+.disk-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.disk-notice span { flex: 1; }
+.disk-notice button {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+.disk-notice button:hover { background: var(--hover); }
 .find-replace { display: flex; gap: 5px; justify-content: flex-end; width: 100%; }
 .find-hit { background: rgba(219, 154, 41, .35); color: inherit; }
 .find-hit.active { background: rgba(219, 154, 41, .65); }
@@ -867,7 +888,7 @@ body.mac-titlebar #titlebar { padding-left: 84px; height: 40px; }
 /* ------------------------------------------------------------ PDF / print */
 
 @media print {
-  .find-bar, .source-find-marks { display: none !important; }
+  .find-bar, .source-find-marks, .disk-notice { display: none !important; }
   .find-hit, .find-hit.active { background: transparent !important; }
   :root, :root[data-scheme="dark"] {
     color-scheme: light;

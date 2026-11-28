@@ -11,7 +11,7 @@ import { createFindBar, createSourceHighlights, findRanges } from './find'
 import { createQuickOpen } from './quick-open'
 import { readClipboardTable } from './clipboard'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
-import { fileName, isMac, platform } from './platform'
+import { fileName, isMac, platform, type DiskChange, type FileSnapshot } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
 import { createSettingsDialog } from './settings-ui'
 import { createSidebar, type Heading } from './sidebar'
@@ -42,7 +42,12 @@ let mode: 'rich' | 'source' = 'rich'
 // While in source mode, the text and dirtiness at the moment we switched (or last saved).
 let sourceBaseline = ''
 let sourceBaselineDirty = false
+let sourceAtLastRender = ''
 let lastReportedDirty = false
+let diskSnapshot: FileSnapshot | null = null
+let externalChange: DiskChange | null = null
+let checkingDisk = false
+let writingFile = false
 
 let settings: Settings = await loadSettings()
 applyAppearance(settings)
@@ -178,6 +183,16 @@ const findBar = createFindBar($('titlebar'), {
 })
 const quickOpen = createQuickOpen((path) => void openPath(path, { replace: true }))
 
+const diskNotice = document.createElement('div')
+diskNotice.className = 'disk-notice'
+diskNotice.hidden = true
+diskNotice.innerHTML = `<span role="status"></span><button type="button">Save a Copy…</button><button type="button">Use Disk Version</button>`
+$('titlebar').after(diskNotice)
+const diskMessage = diskNotice.querySelector('span')!
+const [copyButton, reloadButton] = [...diskNotice.querySelectorAll('button')]
+copyButton.onclick = () => { void saveCopy() }
+reloadButton.onclick = () => { void useDiskVersion() }
+
 // ---------------------------------------------------------------------------
 // Title, status bar, word count
 // ---------------------------------------------------------------------------
@@ -200,6 +215,10 @@ function refresh() {
   titlebar.refresh()
   sidebar.refreshOutline()
   findBar.update()
+  diskNotice.hidden = !externalChange
+  reloadButton.hidden = externalChange?.status !== 'changed'
+  diskMessage.textContent = externalChange?.status === 'missing'
+    ? 'The file is no longer at this location.' : 'The file changed on disk.'
 
   if (dirty !== lastReportedDirty) {
     lastReportedDirty = dirty
@@ -211,7 +230,7 @@ function refresh() {
 let autoSaveTimer: number | undefined
 function scheduleAutoSave(dirty: boolean) {
   clearTimeout(autoSaveTimer)
-  if (!settings.autoSave || !dirty || !filePath) return
+  if (!settings.autoSave || !dirty || !filePath || externalChange || writingFile) return
   autoSaveTimer = window.setTimeout(() => { if (isDirty()) void saveFile() }, 1500)
 }
 
@@ -245,7 +264,7 @@ function setMode(next: 'rich' | 'source') {
   if (next === 'source') {
     const md = editor.getMarkdown()
     sourceBaselineDirty = editor.isDirty()
-    sourceBaseline = md
+    sourceAtLastRender = sourceBaseline = md
     sourceEl.value = md
     mode = 'source'
     editorEl.hidden = true
@@ -255,7 +274,7 @@ function setMode(next: 'rich' | 'source') {
     sourceEl.setSelectionRange(0, 0)
   } else {
     const dirty = isDirty()
-    if (sourceEl.value !== sourceBaseline) editor.setMarkdown(sourceEl.value, false)
+    if (sourceEl.value !== sourceAtLastRender) editor.setMarkdown(sourceEl.value, false)
     if (!dirty) editor.markClean()
     mode = 'rich'
     sourceEl.hidden = true
@@ -272,19 +291,63 @@ function setMode(next: 'rich' | 'source') {
 // Files
 // ---------------------------------------------------------------------------
 
-function load(path: string, content: string) {
+function load(path: string, snapshot: FileSnapshot, opened = true) {
+  const { content } = snapshot
+  const top = opened ? 0 : scroller.scrollTop
   filePath = path
+  diskSnapshot = snapshot
+  externalChange = null
   editor.setMarkdown(content)
   if (mode === 'source') {
     sourceEl.value = content
     source.autosize(sourceEl)
-    sourceBaseline = content
+    sourceAtLastRender = sourceBaseline = content
     sourceBaselineDirty = false
   }
-  scroller.scrollTop = 0
+  scroller.scrollTop = top
   scheduleSessionView()
   refresh()
-  noteFile(path)
+  if (opened) noteFile(path)
+}
+
+async function checkExternalChanges(duringSave = false) {
+  const path = filePath
+  const baseline = diskSnapshot
+  if (!path || !baseline || (!duringSave && (checkingDisk || writingFile))) return
+  checkingDisk = true
+  try {
+    const change = await platform.check(path, baseline.revision)
+    if (path !== filePath || baseline !== diskSnapshot || (writingFile && !duringSave)) return
+    if (change.status === 'unchanged' || (change.status === 'changed' && change.snapshot.content === baseline.content)) {
+      if (change.status === 'changed') diskSnapshot = change.snapshot
+      if (!externalChange) return
+      externalChange = null
+      refresh()
+      return
+    }
+    if (change.status === 'changed' && !isDirty()) {
+      load(path, change.snapshot, false)
+      toast(`Reloaded “${fileName(path)}” from disk.`)
+      return
+    }
+    if (change.status === 'missing' && externalChange?.status === 'missing') return
+    if (change.status === 'changed' && externalChange?.status === 'changed'
+      && change.snapshot.revision === externalChange.snapshot.revision) return
+    externalChange = change
+    refresh()
+  } catch (error) {
+    if (duringSave) console.warn('Could not check the latest disk version.', error)
+  } finally {
+    checkingDisk = false
+  }
+}
+
+async function useDiskVersion() {
+  const path = filePath
+  if (!path || externalChange?.status !== 'changed') return
+  if (isDirty() && !(await platform.ask(`Discard the unsaved edits to “${fileName(path)}” and load the disk version?`, 'Use Disk Version'))) return
+  if (path !== filePath || externalChange?.status !== 'changed') return
+  load(path, externalChange.snapshot, false)
 }
 
 async function trashFromSidebar(path: string) {
@@ -302,11 +365,12 @@ function onFilesTrashed(paths: string[]) {
     const dirty = isDirty()
     const name = fileName(filePath)
     filePath = null
+    diskSnapshot = externalChange = null
     if (dirty) {
       toast(`“${name}” moved to Trash. Unsaved edits were kept in this untitled document.`)
     } else {
       editor.setMarkdown('')
-      sourceEl.value = sourceBaseline = ''
+      sourceEl.value = sourceAtLastRender = sourceBaseline = ''
       sourceBaselineDirty = false
       if (mode === 'source') source.autosize(sourceEl)
       scroller.scrollTop = 0
@@ -352,17 +416,17 @@ function openPath(path: string, { replace = false, initial = false }: {
   fileOpen = fileOpen.then(async () => {
     if (path === filePath) return
     if (replace && !(await confirmClose())) return
-    const markdown = !initial
-      ? await invoke<string | null>('open_document', { path, reuseWindow: replace || isPristine() })
+    const snapshot = !initial
+      ? await invoke<FileSnapshot | null>('open_document', { path, reuseWindow: replace || isPristine() })
       : await platform.read(path)
-    if (markdown === null) return // The native app opened or focused another window.
+    if (snapshot === null) return // The native app opened or focused another window.
     // Typing while the file was loading can make the blank window ineligible.
     if (!initial && !replace && !isPristine()) {
       await invoke('record_document', { path: filePath })
       await invoke('open_document', { path, reuseWindow: false })
       return
     }
-    load(path, markdown)
+    load(path, snapshot)
     if (mode === 'rich') editor.focus()
     else sourceEl.focus()
   }).catch(async (err) => {
@@ -398,33 +462,64 @@ async function openDialog() {
 }
 
 async function saveAs(): Promise<boolean> {
+  if (externalChange) return saveCopy()
   const path = await platform.pickSavePath(filePath ?? 'Untitled.md')
   if (!path) return false
   return writeTo(path, true)
 }
 
 async function saveFile(): Promise<boolean> {
+  if (externalChange) return saveCopy()
   return filePath ? writeTo(filePath) : saveAs()
 }
 
-async function writeTo(path: string, create = path !== filePath): Promise<boolean> {
+async function saveCopy(): Promise<boolean> {
+  const original = filePath
+  if (!original) return false
+  const target = await platform.pickSavePath(join(dirname(original), `${stem(original)} copy.md`))
+  if (!target || original !== filePath) return false
+  return writeTo(target, true, original)
+}
+
+async function writeTo(path: string, create = path !== filePath, copyOf: string | null = null): Promise<boolean> {
+  if (writingFile) return false
   const originalPath = filePath
+  const baseline = path === originalPath ? diskSnapshot : null
+  const edited = currentMarkdown()
+  const md = edited.endsWith('\n') ? edited : `${edited}\n`
+  writingFile = true
+  let saved = false
   try {
-    let md = currentMarkdown()
-    if (!md.endsWith('\n')) md += '\n'
-    await platform.write(path, md, create)
+    let revision = await platform.write(path, md, create, baseline?.revision ?? null, copyOf)
+    if (!revision && baseline && filePath === originalPath) {
+      await checkExternalChanges(true)
+      if (!externalChange && diskSnapshot?.content === baseline.content && currentMarkdown() === edited) {
+        revision = await platform.write(path, md, create, diskSnapshot.revision, copyOf)
+      }
+    }
+    if (!revision) {
+      if (baseline) await checkExternalChanges(true)
+      else alert(`Could not save ${path}. The destination changed during the save.`)
+      return false
+    }
     if (filePath !== originalPath) return false
     if (path !== filePath) await invoke('record_document', { path })
     if (filePath !== originalPath) return false
     filePath = path
-    markClean()
+    diskSnapshot = { content: md, revision }
+    externalChange = null
+    if (currentMarkdown() === edited) markClean()
     scheduleSessionView()
     refresh()
     noteFile(path)
+    saved = true
     return true
   } catch (err) {
     alert(`Could not save ${path}\n\n${err}`)
     return false
+  } finally {
+    writingFile = false
+    if (saved) scheduleAutoSave(isDirty())
   }
 }
 
@@ -654,3 +749,7 @@ if (!sourceEl.hidden) sourceEl.focus({ preventScroll: true })
 else editor.focus()
 scroller.addEventListener('scroll', scheduleSessionView, { passive: true })
 window.addEventListener('blur', () => void recordSessionView())
+window.addEventListener('focus', () => void checkExternalChanges())
+window.setInterval(() => {
+  if (!document.hidden) void checkExternalChanges()
+}, 1200)

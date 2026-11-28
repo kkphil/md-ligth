@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -79,20 +79,79 @@ fn err(e: impl std::fmt::Display) -> String {
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-fn read_file(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+fn read_file(path: String) -> Result<FileSnapshot, String> {
+    read_snapshot(&path).map_err(err)
+}
+
+#[derive(serde::Serialize)]
+struct FileSnapshot {
+    content: String,
+    revision: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum DiskChange {
+    Unchanged,
+    Changed { snapshot: FileSnapshot },
+    Missing,
+}
+
+fn file_revision(metadata: &std::fs::Metadata) -> String {
+    let mut revision = format!("{}:{:?}", metadata.len(), metadata.modified().ok());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        revision.push_str(&format!(":{}:{}:{}:{}", metadata.dev(), metadata.ino(), metadata.ctime(), metadata.ctime_nsec()));
+    }
+    revision
+}
+
+fn read_snapshot(path: &str) -> io::Result<FileSnapshot> {
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "The path is not a regular file."));
+    }
+    let mut file = std::fs::File::open(path)?;
+    let revision = file_revision(&file.metadata()?);
+    let mut content = String::new();
+    file.read_to_string(&mut content)?;
+    if file_revision(&std::fs::metadata(path)?) != revision {
+        return Err(io::Error::new(io::ErrorKind::WouldBlock, "The file changed while it was being read."));
+    }
+    Ok(FileSnapshot { content, revision })
 }
 
 #[tauri::command]
-fn write_file(path: String, contents: String, create: bool) -> Result<(), String> {
-    // A regular save (including autosave) must not recreate a missing file.
-    std::fs::OpenOptions::new()
-        .write(true)
-        .truncate(true)
-        .create(create)
-        .open(path)
-        .and_then(|mut file| file.write_all(contents.as_bytes()))
-        .map_err(err)
+async fn check_file(path: String, revision: String) -> Result<DiskChange, String> {
+    tauri::async_runtime::spawn_blocking(move || match std::fs::metadata(&path) {
+        Ok(meta) if !meta.is_file() => Ok(DiskChange::Missing),
+        Ok(meta) if file_revision(&meta) == revision => Ok(DiskChange::Unchanged),
+        Ok(_) => read_snapshot(&path).map(|snapshot| DiskChange::Changed { snapshot }).map_err(err),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(DiskChange::Missing),
+        Err(e) => Err(err(e)),
+    }).await.map_err(err)?
+}
+
+#[tauri::command]
+fn write_file(path: String, contents: String, create: bool, expected_revision: Option<String>, copy_of: Option<String>) -> Result<Option<String>, String> {
+    if copy_of.is_some_and(|original| document_identity(&original) == document_identity(&path)) {
+        return Err("Choose a different location for the copy.".into());
+    }
+    // Open without truncating so a stale save cannot overwrite outside changes.
+    let mut file = match std::fs::OpenOptions::new().write(true).create(create && expected_revision.is_none()).open(&path) {
+        Ok(file) => file,
+        Err(e) if expected_revision.is_some() && e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(err(e)),
+    };
+    let revision = file_revision(&file.metadata().map_err(err)?);
+    if expected_revision.as_ref().is_some_and(|expected| *expected != revision) {
+        return Ok(None);
+    }
+    file.set_len(0).map_err(err)?;
+    file.write_all(contents.as_bytes()).map_err(err)?;
+    let saved = file_revision(&file.metadata().map_err(err)?);
+    let matches = std::fs::metadata(&path).is_ok_and(|meta| file_revision(&meta) == saved);
+    Ok(matches.then_some(saved))
 }
 
 #[tauri::command]
@@ -106,7 +165,7 @@ async fn open_document(
     app: AppHandle,
     path: String,
     reuse_window: bool,
-) -> Result<Option<String>, String> {
+) -> Result<Option<FileSnapshot>, String> {
     if !reuse_window {
         if !std::fs::metadata(&path).map_err(err)?.is_file() {
             return Err("The path is not a regular file.".into());
@@ -114,8 +173,8 @@ async fn open_document(
         open_window(&app, Some(path)).map_err(err)?;
         return Ok(None);
     }
-    let content = std::fs::read_to_string(&path).map_err(err)?;
-    Ok(claim_document(&app, window.label(), &path).then_some(content))
+    let snapshot = read_snapshot(&path).map_err(err)?;
+    Ok(claim_document(&app, window.label(), &path).then_some(snapshot))
 }
 
 #[tauri::command]
@@ -1012,6 +1071,7 @@ pub fn run() {
         .on_menu_event(handle_menu)
         .invoke_handler(tauri::generate_handler![
             read_file,
+            check_file,
             write_file,
             new_window,
             open_document,
@@ -1118,11 +1178,27 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mdl-save-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("Note.md").to_str().unwrap().to_owned();
-        assert!(write_file(path.clone(), "autosave".into(), false).is_err());
+        assert!(write_file(path.clone(), "autosave".into(), false, None, None).is_err());
         assert!(!Path::new(&path).exists());
-        write_file(path.clone(), "save as".into(), true).unwrap();
-        write_file(path.clone(), "edited".into(), false).unwrap();
+        write_file(path.clone(), "save as".into(), true, None, None).unwrap();
+        write_file(path.clone(), "edited".into(), false, None, None).unwrap();
         assert_eq!(std::fs::read_to_string(path).unwrap(), "edited");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn stale_save_leaves_external_edits_on_disk() {
+        let dir = std::env::temp_dir().join(format!("mdl-external-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Note.md").to_str().unwrap().to_owned();
+        std::fs::write(&path, "original").unwrap();
+        let revision = read_snapshot(&path).unwrap().revision;
+        let replacement = dir.join("replacement.md");
+        std::fs::write(&replacement, "outside edit").unwrap();
+        std::fs::rename(replacement, &path).unwrap();
+        assert!(write_file(path.clone(), "local edit".into(), false, Some(revision), None).unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "outside edit");
+        assert!(write_file(path.clone(), "local edit".into(), true, None, Some(path)).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

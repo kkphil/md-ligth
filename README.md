@@ -234,6 +234,9 @@ Alle Überschriften des Dokuments. Ein Klick springt an die Stelle.
 - **Ungespeicherte Änderungen** werden beim Schließen, beim Beenden und beim
   Wechsel zu einer anderen Datei abgefragt.
 - **Auto-Save** lässt sich in den Einstellungen einschalten.
+- **Externe Änderungen:** Eine unveränderte Datei lädt sich neu, wenn sie auf
+  der Festplatte geändert wird. Bei eigenen Änderungen lässt sich eine Kopie
+  speichern oder der Stand von der Festplatte übernehmen.
 - Wie andere Mac-Apps läuft md-light weiter, wenn das letzte Fenster
   geschlossen ist. Ein Klick aufs Dock-Icon öffnet ein neues Fenster, **⌘Q**
   beendet die App.

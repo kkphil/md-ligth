@@ -5,6 +5,8 @@ import { ask, message, open, save } from '@tauri-apps/plugin-dialog'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 
 export type CloseChoice = 'save' | 'discard' | 'cancel'
+export interface FileSnapshot { content: string; revision: string }
+export type DiskChange = { status: 'unchanged' | 'missing' } | { status: 'changed'; snapshot: FileSnapshot }
 
 export const isMac = /Mac/.test(navigator.userAgent)
 
@@ -20,12 +22,16 @@ export const platform = {
     return open({ multiple: false, directory: false, filters: MD_FILTERS })
   },
 
-  async read(path: string): Promise<string> {
-    return invoke<string>('read_file', { path })
+  async read(path: string): Promise<FileSnapshot> {
+    return invoke('read_file', { path })
   },
 
-  async write(path: string, content: string, create: boolean) {
-    await invoke('write_file', { path, contents: content, create })
+  async check(path: string, revision: string): Promise<DiskChange> {
+    return invoke('check_file', { path, revision })
+  },
+
+  async write(path: string, content: string, create: boolean, expectedRevision: string | null, copyOf: string | null): Promise<string | null> {
+    return invoke('write_file', { path, contents: content, create, expectedRevision, copyOf })
   },
 
   /** Asks where to save; returns the chosen path or null if cancelled. */
