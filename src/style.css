@@ -73,10 +73,51 @@ body {
 ::selection { background: var(--selection); }
 
 #scroller {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   cursor: text;
 }
+
+.find-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--border);
+  background: var(--chrome);
+  font-size: 12px;
+}
+.find-bar input, .find-bar button {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  padding: 4px 6px;
+}
+.find-bar input { width: 14em; max-width: 36vw; }
+.find-bar button:hover:not(:disabled) { background: var(--hover); }
+.find-bar button:disabled { opacity: .45; }
+.find-bar output { min-width: 5em; text-align: center; color: var(--muted); }
+.find-replace { display: flex; gap: 5px; justify-content: flex-end; width: 100%; }
+.find-hit { background: rgba(219, 154, 41, .35); color: inherit; }
+.find-hit.active { background: rgba(219, 154, 41, .65); }
+.source-find-marks {
+  position: absolute;
+  margin: 0 !important;
+  color: transparent;
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * .9 * var(--zoom)) !important;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 4;
+  pointer-events: none;
+}
+#source { position: relative; overflow-wrap: break-word; }
 
 .paper {
   max-width: calc(var(--line-width) * var(--zoom));
@@ -787,6 +828,8 @@ body.mac-titlebar #titlebar { padding-left: 84px; height: 40px; }
 /* ------------------------------------------------------------ PDF / print */
 
 @media print {
+  .find-bar, .source-find-marks { display: none !important; }
+  .find-hit, .find-hit.active { background: transparent !important; }
   :root, :root[data-scheme="dark"] {
     color-scheme: light;
     --bg: #ffffff;

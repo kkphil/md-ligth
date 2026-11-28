@@ -764,6 +764,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .copy()
         .paste()
         .select_all();
+    let edit = edit.separator().item(&item("find", "Find…", Some("CmdOrCtrl+F"))?);
     #[cfg(not(target_os = "macos"))]
     let edit = edit.separator().item(&item("settings", "Settings…", Some("CmdOrCtrl+,"))?);
     let edit = edit.build()?;

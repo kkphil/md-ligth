@@ -159,6 +159,7 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 | --- | --- |
 | ⌘N / ⌘O | Neues Fenster / Datei öffnen |
 | ⌘S / ⇧⌘S | Speichern / Speichern unter |
+| ⌘F | Im Dokument suchen und ersetzen, ↩ / ⇧↩ zum nächsten / vorherigen Treffer |
 | ⇧⌘E | Als PDF exportieren |
 | ⇧⌘O | Ordner öffnen (in der Seitenleiste anheften) |
 | ⌘W / ⌘Q | Fenster schließen / md-light beenden |

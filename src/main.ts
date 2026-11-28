@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
+import { createFindBar, createSourceHighlights, findRanges } from './find'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
 import { fileName, isMac, platform } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
@@ -146,6 +147,30 @@ const sidebar = createSidebar($('sidebar'), {
   onLayoutChange: () => queueMicrotask(() => titlebar.refresh()),
 })
 
+const highlightSource = createSourceHighlights(sourceEl, scroller)
+const findBar = createFindBar($('titlebar'), {
+  matches: (query) => mode === 'source' ? findRanges(sourceEl.value, query) : editor.find(query),
+  highlight(ranges, active) {
+    if (mode === 'source') highlightSource(ranges, active)
+    else {
+      highlightSource([], -1)
+      editor.highlightFind(ranges, active, scroller)
+    }
+  },
+  replace(ranges, text) {
+    if (mode === 'rich') return editor.replaceFind(ranges, text)
+    const start = ranges[0].from
+    let end = start
+    let replacement = ''
+    for (const r of ranges) {
+      replacement += sourceEl.value.slice(end, r.from) + text
+      end = r.to
+    }
+    source.replace(sourceEl, start, end, replacement)
+  },
+  focusEditor: () => mode === 'source' ? sourceEl.focus() : editor.focus(),
+})
+
 // ---------------------------------------------------------------------------
 // Title, status bar, word count
 // ---------------------------------------------------------------------------
@@ -167,6 +192,7 @@ function refresh() {
   document.body.classList.toggle('dirty', dirty)
   titlebar.refresh()
   sidebar.refreshOutline()
+  findBar.update()
 
   if (dirty !== lastReportedDirty) {
     lastReportedDirty = dirty
@@ -496,6 +522,7 @@ async function run(command: string) {
   switch (command) {
     case 'new': return platform.newWindow()
     case 'open': return openDialog()
+    case 'find': return findBar.open()
     case 'save': return void saveFile()
     case 'save_as': return void saveAs()
     case 'toggle_source': return setMode(mode === 'rich' ? 'source' : 'rich')

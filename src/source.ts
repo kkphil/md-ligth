@@ -2,7 +2,7 @@
 import type { BlockCommand, InlineCommand } from './editor'
 
 /** Replaces a range through execCommand so the change lands on the native undo stack. */
-function replace(el: HTMLTextAreaElement, start: number, end: number, text: string, selStart?: number, selEnd?: number) {
+export function replace(el: HTMLTextAreaElement, start: number, end: number, text: string, selStart?: number, selEnd?: number) {
   el.focus()
   el.setSelectionRange(start, end)
   const ok = text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text)

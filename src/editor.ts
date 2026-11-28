@@ -41,6 +41,17 @@ import { insertMathBlock, insertMathInline, math } from './extensions/math'
 import { linkEditor, slashMenu } from './extensions/popups'
 import { createTable, tables } from './extensions/table'
 import { IMAGE_EXT } from './images'
+import { findRanges, revealMatch, type FindRange } from './find'
+
+const findKey = new PluginKey<DecorationSet>('mdl-find')
+const findHighlights = $prose(() => new Plugin({
+  key: findKey,
+  state: {
+    init: () => DecorationSet.empty,
+    apply: (tr, previous) => tr.getMeta(findKey) ?? previous.map(tr.mapping, tr.doc),
+  },
+  props: { decorations: (state) => findKey.getState(state) },
+}))
 
 export interface EditorOptions {
   /** Called after every document change. */
@@ -317,6 +328,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     .use(taskToggle)
     .use(headingHint)
     .use(placeholder)
+    .use(findHighlights)
     .use(imageView)
     .use(interactions)
     .use(links.plugin)
@@ -356,6 +368,44 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
 
     isDirty: () => !view().state.doc.eq(cleanDoc),
     markClean() { cleanDoc = view().state.doc },
+
+    find(query: string): FindRange[] {
+      if (!query) return []
+      const results: FindRange[] = []
+      view().state.doc.descendants((block, pos) => {
+        if (!block.isTextblock) return true
+        let text = ''
+        let start = pos + 1
+        const collect = () => {
+          for (const r of findRanges(text, query)) results.push({ from: start + r.from, to: start + r.to })
+          text = ''
+        }
+        block.forEach((node, offset) => {
+          if (node.isText) text += node.text
+          else { collect(); start = pos + 1 + offset + node.nodeSize }
+        })
+        collect()
+        return false
+      })
+      return results
+    },
+
+    highlightFind(ranges: FindRange[], active: number, scroller: HTMLElement) {
+      const v = view()
+      const decorations = ranges.map((r, i) => Decoration.inline(r.from, r.to, { class: i === active ? 'find-hit active' : 'find-hit' }))
+      v.dispatch(v.state.tr.setMeta(findKey, DecorationSet.create(v.state.doc, decorations)))
+      if (active < 0) return
+      const from = v.coordsAtPos(ranges[active].from)
+      const to = v.coordsAtPos(ranges[active].to, -1)
+      revealMatch(scroller, from.top, to.bottom)
+    },
+
+    replaceFind(ranges: FindRange[], text: string) {
+      const v = view()
+      const tr = v.state.tr
+      for (const { from, to } of [...ranges].reverse()) tr.insertText(text, from, to)
+      v.dispatch(tr)
+    },
     isEmpty() {
       const doc = view().state.doc
       return doc.childCount <= 1 && doc.textContent.length === 0
