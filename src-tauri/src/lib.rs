@@ -807,6 +807,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
     let zoom_shortcut = if cfg!(target_os = "macos") { None } else { Some("CmdOrCtrl+=") };
     let view = SubmenuBuilder::new(app, VIEW_MENU)
+        .item(&item("palette", "Command Palette…", Some("CmdOrCtrl+Shift+P"))?)
+        .separator()
         .item(&item("toggle_sidebar", "Sidebar", Some("CmdOrCtrl+Shift+L"))?)
         .item(&item("outline", "Outline", Some("CmdOrCtrl+Shift+1"))?)
         .separator()

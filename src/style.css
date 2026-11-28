@@ -852,3 +852,65 @@ body.mac-titlebar #titlebar { padding-left: 84px; height: 40px; }
   .ProseMirror pre, .ProseMirror blockquote, .ProseMirror table, .ProseMirror img, .math-block, .code-block, .ProseMirror li { break-inside: avoid; }
   .ProseMirror a { color: var(--accent); }
 }
+
+/* -------------------------------------------------------- command palette */
+
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.12);
+}
+.palette-overlay[hidden] { display: none; }
+.palette {
+  width: min(620px, calc(100vw - 32px));
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  font-family: var(--font-text);
+}
+.palette input {
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg);
+  font: 16px var(--font-text);
+  outline: none;
+}
+.palette input::placeholder { color: var(--faint); }
+.palette-list { max-height: min(420px, 55vh); overflow-y: auto; padding: 6px; }
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  cursor: default;
+}
+.palette-item.active { background: var(--accent); color: #fff; }
+:root[data-scheme="dark"] .palette-item.active { background: #2f62c4; }
+.palette-icon { flex: none; width: 18px; text-align: center; color: var(--muted); font-size: 12px; }
+.palette-item.heading .palette-icon { font: 600 13px var(--font-mono); }
+.palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-label b { font-weight: 650; }
+.palette-hint { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+kbd.palette-hint { font-family: var(--font-text); letter-spacing: 0.06em; }
+.palette-item.active .palette-icon, .palette-item.active .palette-hint { color: rgba(255, 255, 255, 0.85); }
+.palette-empty { padding: 18px; text-align: center; color: var(--muted); font-size: 13px; }
+.palette-foot {
+  display: flex;
+  gap: 14px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 11.5px;
+}

@@ -17,6 +17,7 @@ import * as source from './source'
 import { createTitlebar, type Stats } from './titlebar'
 import { basename, dirname, join, stem } from './paths'
 import { toast } from './toast'
+import { createPalette } from './palette'
 import { workspace } from './workspace'
 
 declare global {
@@ -146,6 +147,36 @@ const sidebar = createSidebar($('sidebar'), {
   headings,
   goToHeading,
   onLayoutChange: () => queueMicrotask(() => titlebar.refresh()),
+})
+
+/** Recent files, then every Markdown file in the pinned folders (subfolders included). */
+async function paletteFiles() {
+  const [recent, pinned] = await Promise.all([workspace.list('files'), workspace.list('folders')])
+  const out = recent.map((path) => ({ path, root: pinned.find((dir) => path.startsWith(`${dir}/`)) }))
+  const seen = new Set(recent)
+  const walk = async (dir: string, root: string, depth: number) => {
+    const entries = await workspace.listDir(dir).catch(() => [])
+    for (const e of entries) {
+      if (!e.dir && !seen.has(e.path)) {
+        seen.add(e.path)
+        out.push({ path: e.path, root })
+      }
+    }
+    if (depth < 4) await Promise.all(entries.filter((e) => e.dir && !e.name.startsWith('_')).map((e) => walk(e.path, root, depth + 1)))
+  }
+  await Promise.all(pinned.map((dir) => walk(dir, dir, 0)))
+  return out
+}
+
+const palette = createPalette({
+  run: (command) => void run(command),
+  files: paletteFiles,
+  openFile: (path) => void openPath(path, { replace: true }),
+  headings,
+  goToHeading,
+  pinnedFolders: () => sidebar.folders(),
+  openToday: (dir) => void sidebar.openToday(dir),
+  focusEditor: () => (mode === 'source' ? sourceEl.focus() : editor.focus()),
 })
 
 // ---------------------------------------------------------------------------
@@ -503,6 +534,7 @@ async function run(command: string) {
     case 'toggle_source': return setMode(mode === 'rich' ? 'source' : 'rich')
     case 'image': return insertImageDialog()
     case 'settings': return settingsDialog.open()
+    case 'palette': return palette.open()
     case 'toggle_sidebar': return sidebar.toggle('files')
     case 'outline': return sidebar.toggle('outline')
     case 'add_folder': return sidebar.openFolder()
