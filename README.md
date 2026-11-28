@@ -14,7 +14,7 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 
-**[Website](https://kkphil.github.io/md-ligth/) · [Download md-light.dmg](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg)**
+**[Download md-light.dmg](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg)**
 
 </div>
 
@@ -447,7 +447,8 @@ src/                    Oberfläche des Editors (TypeScript)
 src-tauri/              Native App (Rust): Fenster, Menüs, Dateien, Bilder, Finder-Integration
 quicklook/              Quick-Look-Erweiterung (Swift) und ihr Markdown-Renderer
 scripts/install-macos.sh  Build und Installation nach /Applications
-website/                Website (GitHub Pages), wird bei jedem Push auf main veröffentlicht
+website/                Website (Onepager) für den eigenen Server
+deploy/                 nginx-Konfiguration und Anleitung zum Hosten der Website
 ```
 
 ### Neue Version veröffentlichen
