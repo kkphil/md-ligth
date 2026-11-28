@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Downloads · md-light</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#fdf0d5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#003049" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="./" aria-label="md-light home">
+      <img src="img/icon-256.png" width="28" height="28" alt="">
+      <span>md-light</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="https://github.com/kkphil/md-ligth/releases" rel="noopener">releases</a>
+      <a class="btn btn-small" href="./">website</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="stats">
+      <p class="caption">/* downloads */</p>
+      <h1>How many people use md-light?</h1>
+      <p class="sub">
+        Downloads of <code>md-light.dmg</code> per version, counted by GitHub Releases. That includes
+        the button on the website, the README and any direct link.
+      </p>
+
+      <div class="tiles" aria-live="polite">
+        <div class="tile"><p class="label">Total downloads</p><p class="value" id="total">–</p></div>
+        <div class="tile"><p class="label">Latest version</p><p class="value" id="latest">–</p><p class="note" id="latest-note"></p></div>
+        <div class="tile"><p class="label">Per day</p><p class="value" id="per-day">–</p><p class="note" id="per-day-note"></p></div>
+      </div>
+
+      <div id="state" class="stats-state">Loading from GitHub…</div>
+      <table class="releases" id="releases" hidden>
+        <thead><tr><th scope="col">Version</th><th scope="col" class="date">Released</th><th scope="col" class="barcell"><span class="sr-only">Share</span></th><th scope="col" class="num">Downloads</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="small stats-foot" id="updated"></p>
+    </section>
+  </main>
+
+  <script src="stats.js" defer></script>
+</body>
+</html>

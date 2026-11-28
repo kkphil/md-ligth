@@ -375,3 +375,34 @@ details p { color: var(--ink-soft); padding-bottom: 12px; }
 }
 .footer a { color: inherit; }
 .star { color: var(--accent); }
+
+/* ------------------------------------------------------------ 404 page */
+
+.notfound { min-height: 100vh; display: grid; place-content: center; padding-top: 60px; }
+.notfound h1 { font-size: clamp(2.4rem, 6vw, 4rem); margin-bottom: 14px; }
+
+/* --------------------------------------------------- download stats page */
+
+.stats { max-width: 900px; margin: 0 auto; padding-top: 80px; }
+.stats h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); margin-bottom: 12px; }
+.stats .sub { color: var(--ink-soft); max-width: 620px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 40px 0 56px; }
+.tile { background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+.tile .label { font: 500 11px/1.4 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 6px; }
+.tile .value { font: 300 2.4rem/1.1 var(--display); letter-spacing: -0.02em; margin: 0; font-variant-numeric: tabular-nums; }
+.tile .note { font-size: 0.82rem; color: var(--ink-soft); margin: 4px 0 0; }
+.releases { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.releases caption { text-align: left; }
+.releases th { text-align: left; font: 500 11px/1.4 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-soft); padding: 0 10px 10px 0; border-bottom: 1px solid var(--line); }
+.releases td { padding: 12px 10px 12px 0; border-bottom: 1px dashed var(--line); vertical-align: middle; }
+.releases .num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; }
+.releases .ver { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+.releases td.date { color: var(--ink-soft); white-space: nowrap; font-size: 0.86rem; }
+.releases .barcell { width: 50%; }
+.bar { height: 10px; border-radius: 0 4px 4px 0; background: var(--ink); min-width: 2px; }
+.bar.latest { background: var(--accent); }
+.tag-latest { font: 600 10px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-left: 8px; }
+.stats-state { padding: 22px; border: 1px dashed var(--ink-faint); border-radius: var(--radius); color: var(--ink-soft); }
+.stats-foot { margin-top: 26px; }
+@media (max-width: 560px) { .releases .date { display: none; } .releases .barcell { width: 40%; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
