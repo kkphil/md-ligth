@@ -1,5 +1,6 @@
 /** The Settings sheet (⌘,). Every change applies immediately and is saved for all windows. */
 import { open } from '@tauri-apps/plugin-dialog'
+import { isMac } from './platform'
 import { DEFAULT_REPLACEMENTS, type ImageAction, type Replacement, type Settings } from './settings'
 
 const IMAGE_ACTIONS: [ImageAction, string][] = [
@@ -30,6 +31,15 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
       </nav>
 
       <section data-panel="general">
+        <h3>Documents</h3>
+        <label class="row"><span>Open documents in</span>
+          <select name="documentOpen">
+            <option value="current">Current editor from the sidebar</option>
+            <option value="window">New windows</option>
+            ${isMac ? '<option value="tab">New tabs</option>' : ''}
+          </select>
+        </label>
+        <p class="hint">An empty editor is reused. ⌘N creates a tab when tabs are selected.</p>
         <h3>Startup</h3>
         <label class="check"><input type="checkbox" name="restoreSession"> Reopen documents from the last session</label>
         <label class="row"><span>Default editor view</span>
@@ -176,6 +186,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     lineSpacing: Number(field<HTMLInputElement>('lineSpacing').value),
     lineWidth: field<HTMLSelectElement>('lineWidth').value as Settings['lineWidth'],
     restoreSession: field<HTMLInputElement>('restoreSession').checked,
+    documentOpen: field<HTMLSelectElement>('documentOpen').value as Settings['documentOpen'],
     defaultMode: field<HTMLSelectElement>('defaultMode').value as Settings['defaultMode'],
     spellcheck: field<HTMLInputElement>('spellcheck').checked,
     autoSave: field<HTMLInputElement>('autoSave').checked,

@@ -348,7 +348,7 @@ Finder“ die Datei.
 
 | Bereich | Optionen |
 | --- | --- |
-| Allgemein | Sitzungswiederherstellung, Standard-Editoransicht |
+| Allgemein | Dokumente im aktuellen Editor, separaten Fenstern oder macOS-Tabs öffnen, Sitzungswiederherstellung, Standard-Editoransicht |
 | Darstellung | Theme (System, Hell, Dunkel), Schriftgröße, Zeilenabstand, Zeilenbreite |
 | Editor | Rechtschreibprüfung, Auto-Save mit Verzögerung, Zeilenumbrüche beim Einfügen bereinigen |
 | Zeichen-Kürzel | Tabelle „Type → Replace with“: Einträge hinzufügen, ändern, löschen, *Restore Defaults* |

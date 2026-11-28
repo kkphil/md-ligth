@@ -397,7 +397,9 @@ fn save_settings(app: AppHandle, settings: serde_json::Value) -> Result<(), Stri
         std::fs::create_dir_all(dir).map_err(err)?;
     }
     let json = serde_json::to_string_pretty(&settings).map_err(err)?;
-    std::fs::write(path, json).map_err(err)?;
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::write(&temp, json).map_err(err)?;
+    std::fs::rename(temp, path).map_err(err)?;
     app.emit("settings-changed", settings).map_err(err)
 }
 
@@ -811,8 +813,10 @@ fn open_window_at(app: &AppHandle, path: Option<String>, restored_view: Option<D
             document.view = view;
         }
     }
+    let native_titlebar = cfg!(target_os = "macos")
+        && load_settings(app.clone()).get("documentOpen").and_then(serde_json::Value::as_str) == Some("tab");
     let init = format!(
-        "window.__MDL_INITIAL_FILE__ = {}; window.__MDL_RESTORED_VIEW__ = {};",
+        "window.__MDL_INITIAL_FILE__ = {}; window.__MDL_RESTORED_VIEW__ = {}; window.__MDL_NATIVE_TITLEBAR__ = {native_titlebar};",
         serde_json::to_string(&path).unwrap_or_else(|_| "null".into()),
         serde_json::to_string(&restored_view).unwrap_or_else(|_| "null".into())
     );
@@ -823,27 +827,75 @@ fn open_window_at(app: &AppHandle, path: Option<String>, restored_view: Option<D
         .min_inner_size(420.0, 320.0)
         .initialization_script(&init);
 
-    // Cascade new windows like a regular document-based Mac app.
-    let anchor = focused_window(app).and_then(|w| {
+    let focused = focused_window(app);
+    #[cfg(target_os = "macos")]
+    let tab_parent = if native_titlebar {
+        // During startup the first restored window may not be focused yet.
+        focused.clone().or_else(|| app.webview_windows().into_values().min_by_key(|window| {
+            window.label().strip_prefix("doc-").and_then(|n| n.parse::<usize>().ok())
+        }))
+    } else {
+        None
+    };
+    // Cascade separate windows like a regular document-based Mac app.
+    let anchor = focused.and_then(|w| {
         let scale = w.scale_factor().ok()?;
         Some(w.outer_position().ok()?.to_logical::<f64>(scale))
     });
-    // Mac: content reaches under the title bar; md-light draws its own (see src/titlebar.ts).
+    // Tabs occupy native chrome above the editor controls; standalone windows use the overlay.
     #[cfg(target_os = "macos")]
     {
         builder = builder
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true)
-            .traffic_light_position(tauri::LogicalPosition::new(16.0, 19.0));
+            .visible(tab_parent.is_none())
+            .title_bar_style(if native_titlebar { tauri::TitleBarStyle::Transparent } else { tauri::TitleBarStyle::Overlay })
+            .hidden_title(true);
+        if !native_titlebar {
+            builder = builder.traffic_light_position(tauri::LogicalPosition::new(16.0, 19.0));
+        }
     }
     builder = match anchor {
         Some(pos) => builder.position(pos.x + 26.0, pos.y + 26.0),
         None => builder.center(),
     };
 
-    builder.build().map(|_| ()).inspect_err(|_| {
+    let window = builder.build().inspect_err(|_| {
         app.state::<AppState>().documents.lock().unwrap().remove(&label);
-    })
+    })?;
+    #[cfg(target_os = "macos")]
+    if let Some(parent) = tab_parent {
+        let child = window.clone();
+        if window.run_on_main_thread(move || attach_tab(&parent, &child)).is_err() {
+            window.show()?;
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn attach_tab(host: &WebviewWindow, child: &WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowOrderingMode, NSWindowStyleMask, NSWindowTabbingMode};
+    use objc2_foundation::NSString;
+
+    let (Ok(parent), Ok(window)) = (host.ns_window(), child.ns_window()) else {
+        let _ = child.show();
+        return;
+    };
+    // The two native pointers belong to the retained webview windows on the main thread.
+    let (parent, window) = unsafe { (&*parent.cast::<NSWindow>(), &*window.cast::<NSWindow>()) };
+    let identifier = NSString::from_str("dev.mdlight.app.documents");
+    if parent.styleMask().contains(NSWindowStyleMask::FullSizeContentView) {
+        parent.setStyleMask(parent.styleMask() - NSWindowStyleMask::FullSizeContentView);
+        let _ = host.eval("window.__MDL_NATIVE_TITLEBAR__ = true; document.body?.classList.add('native-tab-titlebar');");
+    }
+    for native in [parent, window] {
+        native.setTabbingIdentifier(&identifier);
+        native.setTabbingMode(NSWindowTabbingMode::Preferred);
+    }
+    if parent.isMiniaturized() { parent.deminiaturize(None); }
+    parent.addTabbedWindow_ordered(window, NSWindowOrderingMode::Above);
+    window.makeKeyAndOrderFront(None);
 }
 
 /// Hands files to an existing window (it loads them in place if it is still empty,

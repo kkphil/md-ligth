@@ -26,6 +26,7 @@ declare global {
   interface Window {
     __MDL_INITIAL_FILE__?: string | null
     __MDL_RESTORED_VIEW__?: { scroll_top: number; source: boolean } | null
+    __MDL_NATIVE_TITLEBAR__?: boolean
   }
 }
 
@@ -154,7 +155,7 @@ const titlebar = createTitlebar($('titlebar'), {
 
 const sidebar = createSidebar($('sidebar'), {
   currentPath: () => filePath,
-  open: (path) => void openPath(path, { replace: true }),
+  open: openFromList,
   trash: isMac ? trashFromSidebar : undefined,
   headings,
   goToHeading,
@@ -212,7 +213,7 @@ async function paletteFiles() {
 const palette = createPalette({
   run: (command) => void run(command),
   files: paletteFiles,
-  openFile: (path) => void openPath(path, { replace: true }),
+  openFile: openFromList,
   headings,
   goToHeading,
   pinnedFolders: () => sidebar.folders(),
@@ -435,6 +436,10 @@ async function saveNewAt(path: string): Promise<boolean> {
 }
 
 let fileOpen = Promise.resolve()
+
+function openFromList(path: string) {
+  void openPath(path, { replace: settings.documentOpen === 'current' && !isPristine() })
+}
 
 /** Serializes loads so that the same blank window is only reused once. */
 function openPath(path: string, { replace = false, initial = false }: {

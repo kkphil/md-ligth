@@ -51,6 +51,7 @@ const statText = (stats: Stats, key: StatKey) => {
 
 export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
   if (isMac) document.body.classList.add('mac-titlebar')
+  if (window.__MDL_NATIVE_TITLEBAR__) document.body.classList.add('native-tab-titlebar')
 
   bar.innerHTML = `
     <div class="tb-side tb-left" data-tauri-drag-region></div>

@@ -26,6 +26,7 @@ export interface Settings {
   lineSpacing: number
   lineWidth: 'narrow' | 'normal' | 'wide' | 'full'
   restoreSession: boolean
+  documentOpen: 'current' | 'window' | 'tab'
   defaultMode: 'rich' | 'source'
   spellcheck: boolean
   autoSave: boolean
@@ -47,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lineSpacing: 1.7,
   lineWidth: 'normal',
   restoreSession: true,
+  documentOpen: 'current',
   defaultMode: 'rich',
   spellcheck: false,
   autoSave: false,
@@ -68,6 +70,7 @@ function withDefaults(raw: unknown): Settings {
   if (!Array.isArray(merged.replacements)) merged.replacements = DEFAULT_REPLACEMENTS
   merged.replacements = merged.replacements.filter(isReplacement)
   if (merged.defaultMode !== 'source') merged.defaultMode = 'rich'
+  if (merged.documentOpen !== 'window' && merged.documentOpen !== 'tab') merged.documentOpen = 'current'
   if (!Number.isFinite(merged.lineSpacing) || merged.lineSpacing < 1.2 || merged.lineSpacing > 2.2) merged.lineSpacing = DEFAULT_SETTINGS.lineSpacing
   if (![1000, 1500, 3000, 5000, 10000].includes(merged.autoSaveDelay)) merged.autoSaveDelay = DEFAULT_SETTINGS.autoSaveDelay
   if (typeof merged.restoreSession !== 'boolean') merged.restoreSession = true
