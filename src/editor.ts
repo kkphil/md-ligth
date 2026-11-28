@@ -32,7 +32,7 @@ import { cursor } from '@milkdown/kit/plugin/cursor'
 import { toggleMark } from '@milkdown/kit/prose/commands'
 import { closeHistory } from '@milkdown/kit/prose/history'
 import { keymap } from '@milkdown/kit/prose/keymap'
-import { Fragment, type Node as PMNode, type Schema, type Slice } from '@milkdown/kit/prose/model'
+import { Fragment, type Node as PMNode, type Schema, Slice } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey, Selection, TextSelection } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
@@ -40,8 +40,8 @@ import { code, configurePrism } from './extensions/code'
 import { configureSerializer, frontMatterValue, markdownExtras } from './extensions/markdown'
 import { insertMathBlock, insertMathInline, math } from './extensions/math'
 import { linkEditor, slashMenu } from './extensions/popups'
-import { createTable, pasteIntoTable, tableFromClipboard, tables } from './extensions/table'
-import { readClipboardTable } from './clipboard'
+import { createTable, pasteIntoTable, tableAt, tableFromClipboard, tables } from './extensions/table'
+import { cleanedClipboardProse, readClipboardTable } from './clipboard'
 import { IMAGE_EXT } from './images'
 import { findRanges, revealMatch, type FindRange } from './find'
 
@@ -241,6 +241,29 @@ function needsTrailingParagraph(last: PMNode | null) {
   return last.type.name !== 'paragraph' || last.lastChild?.type.name === 'image' || last.textContent.trim() === '[TOC]'
 }
 
+function pastePlainText(view: EditorView, text: string) {
+  const { state } = view
+  const tr = state.tr
+  const normalized = text.replace(/\r\n?/g, '\n')
+  const parent = state.selection.$from.parent
+  if (parent.type.spec.code || parent.isInline || !normalized.includes('\n')) {
+    tr.insertText(normalized)
+  } else {
+    const { schema } = state
+    const chunks = tableAt(state) ? [normalized] : normalized.split('\n\n')
+    const paragraphs = chunks.map((chunk) => {
+      const nodes: PMNode[] = []
+      chunk.split('\n').forEach((line, i) => {
+        if (i) nodes.push(schema.nodes.hardbreak.create())
+        if (line) nodes.push(schema.text(line))
+      })
+      return schema.nodes.paragraph.create(null, nodes)
+    })
+    tr.replaceSelection(new Slice(Fragment.fromArray(paragraphs), 1, 1))
+  }
+  view.dispatch(closeHistory(tr).scrollIntoView())
+}
+
 export async function createEditor(root: HTMLElement, opts: EditorOptions) {
   // Resolves relative image paths against the open file's directory.
   const imageView = $view(imageSchema.node, () => (initial) => {
@@ -271,14 +294,21 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     props: {
       handleDOMEvents: {
         paste: (view, event) => {
-          if (view.state.selection.$from.parent.type.spec.code) return false
+          const parent = view.state.selection.$from.parent
+          if (parent.type.spec.code || parent.isInline) return false
           const cells = readClipboardTable(event.clipboardData)
-          if (!cells) return false
-          event.preventDefault()
-          if (!pasteIntoTable(view, cells)) {
-            const tr = view.state.tr.replaceSelectionWith(tableFromClipboard(view.state.schema, cells), false)
-            view.dispatch(closeHistory(tr).scrollIntoView())
+          if (cells) {
+            event.preventDefault()
+            if (!pasteIntoTable(view, cells)) {
+              const tr = view.state.tr.replaceSelectionWith(tableFromClipboard(view.state.schema, cells), false)
+              view.dispatch(closeHistory(tr).scrollIntoView())
+            }
+            return true
           }
+          const cleaned = cleanedClipboardProse(event.clipboardData)
+          if (cleaned === null) return false
+          event.preventDefault()
+          pastePlainText(view, cleaned)
           return true
         },
         click: (_view, event) => {
@@ -437,6 +467,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     },
 
     focus() { view().focus() },
+    pastePlainText(text: string) { pastePlainText(view(), text) },
     /** Focuses the final writing position on a click below the document content. */
     focusEndIfBelow(event: MouseEvent) {
       const v = view()

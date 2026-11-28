@@ -144,6 +144,8 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 - Formeln zeigen ihren LaTeX-Quelltext mit Live-Vorschau, solange der Cursor
   darin steht, und sonst die fertige Formel.
 - Backspace am Anfang einer Überschrift macht sie wieder zu normalem Text.
+- Beim Einfügen von Fließtext werden typische PDF-Zeilenumbrüche und getrennte
+  Wörter zusammengezogen. **⌥⌘V** fügt die ursprünglichen Umbrüche ein.
 - Inline-Formeln zeigen ihren Quelltext auch, solange der Cursor direkt
   daneben steht, damit er nie neben gerenderter Mathematik „hängt“.
 - Aus Formel- und Codeblöcken kommst du mit **zweimal Enter** am Ende,
@@ -161,6 +163,7 @@ und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 | ⇧⌘P | Dateien aus Recent und angehefteten Ordnern schnell öffnen |
 | ⌘S / ⇧⌘S | Speichern / Speichern unter |
 | ⌘F | Im Dokument suchen und ersetzen, ↩ / ⇧↩ zum nächsten / vorherigen Treffer |
+| ⌥⌘V | Text mit seinen ursprünglichen Zeilenumbrüchen einfügen |
 | ⇧⌘E | Als PDF exportieren |
 | ⇧⌘O | Ordner öffnen (in der Seitenleiste anheften) |
 | ⌘W / ⌘Q | Fenster schließen / md-light beenden |

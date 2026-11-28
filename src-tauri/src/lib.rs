@@ -83,6 +83,17 @@ fn read_file(path: String) -> Result<FileSnapshot, String> {
     read_snapshot(&path).map_err(err)
 }
 
+#[tauri::command]
+fn clipboard_text() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+        NSPasteboard::generalPasteboard().stringForType(unsafe { NSPasteboardTypeString }).map(|text| text.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 #[derive(serde::Serialize)]
 struct FileSnapshot {
     content: String,
@@ -919,8 +930,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .cut()
         .copy()
-        .paste()
-        .select_all();
+        .paste();
+    #[cfg(target_os = "macos")]
+    let edit = edit.item(&item("paste_raw", "Paste Unchanged", Some("CmdOrCtrl+Alt+V"))?);
+    let edit = edit.select_all();
     let edit = edit.separator().item(&item("find", "Find…", Some("CmdOrCtrl+F"))?);
     #[cfg(not(target_os = "macos"))]
     let edit = edit.separator().item(&item("settings", "Settings…", Some("CmdOrCtrl+,"))?);
@@ -1071,6 +1084,7 @@ pub fn run() {
         .on_menu_event(handle_menu)
         .invoke_handler(tauri::generate_handler![
             read_file,
+            clipboard_text,
             check_file,
             write_file,
             new_window,

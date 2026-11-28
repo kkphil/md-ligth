@@ -9,7 +9,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
 import { createFindBar, createSourceHighlights, findRanges } from './find'
 import { createQuickOpen } from './quick-open'
-import { readClipboardTable } from './clipboard'
+import { cleanedClipboardProse, readClipboardTable } from './clipboard'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
 import { fileName, isMac, platform, type DiskChange, type FileSnapshot } from './platform'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
@@ -612,6 +612,21 @@ async function confirmClose(): Promise<boolean> {
   return true
 }
 
+async function pasteUnchanged() {
+  const target = document.activeElement
+  const path = filePath
+  const input = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : null
+  if (input ? input.readOnly || input.disabled || input.selectionStart === null : !editorEl.contains(target)) return
+  try {
+    const text = await invoke<string | null>('clipboard_text')
+    if (!text || target !== document.activeElement || path !== filePath) return
+    if (input) source.replace(input, input.selectionStart!, input.selectionEnd!, text)
+    else editor.pastePlainText(text)
+  } catch (error) {
+    toast(`Could not read clipboard text: ${error}`)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Commands (from the app's menus, the / menu and the title bar)
 // ---------------------------------------------------------------------------
@@ -663,6 +678,7 @@ async function run(command: string) {
     case 'export_pdf': return exportPdf()
     case 'undo': return mode === 'source' ? void document.execCommand('undo') : editor.undo()
     case 'redo': return mode === 'source' ? void document.execCommand('redo') : editor.redo()
+    case 'paste_raw': return pasteUnchanged()
     case 'zoom_in': zoom = Math.min(2, +(zoom + 0.1).toFixed(2)); return applyZoom()
     case 'zoom_out': zoom = Math.max(0.6, +(zoom - 0.1).toFixed(2)); return applyZoom()
     case 'zoom_reset': zoom = 1; return applyZoom()
@@ -690,9 +706,15 @@ sourceEl.addEventListener('keydown', (e) => source.handleKey(sourceEl, e))
 sourceEl.addEventListener('paste', (event) => {
   if (source.inFencedCode(sourceEl)) return
   const rows = readClipboardTable(event.clipboardData)
-  if (!rows) return
+  if (rows) {
+    event.preventDefault()
+    source.pasteTable(sourceEl, rows)
+    return
+  }
+  const cleaned = cleanedClipboardProse(event.clipboardData)
+  if (cleaned === null) return
   event.preventDefault()
-  source.pasteTable(sourceEl, rows)
+  source.replace(sourceEl, sourceEl.selectionStart, sourceEl.selectionEnd, cleaned)
 })
 // Handle clicks in the paper's bottom padding before the browser places its own selection.
 scroller.addEventListener('mousedown', (e) => {

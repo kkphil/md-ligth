@@ -76,3 +76,46 @@ export function readClipboardTable(data: DataTransfer | null): string[][] | null
 export function tableCellText(value: string): string {
   return value.replace(/\r\n?|\n/g, ' ')
 }
+
+const structuredLine = /^(?:\s*$|\s{4}| {0,3}(?:#{1,6}\s|>|\||[-*+•]\s|\d+[.)]\s|`{3,}|~{3,}|-{3,}$)|.*(?:\t| {2}$|\\$|[;{}]$))/u
+
+/** Rejoins probable word and line wraps in pasted prose, preserving paragraph boundaries. */
+export function cleanWrappedText(text: string): string {
+  const lines = text.split(/\r\n?|\n/)
+  if (lines.length < 2 || lines.some((line) => /^ {0,3}(?:`{3,}|~{3,})/.test(line))) return text
+  const cleaned = [lines[0]]
+  let changed = false
+  for (let i = 1; i < lines.length; i++) {
+    const previous = lines[i - 1]
+    const line = lines[i]
+    if (structuredLine.test(previous) || structuredLine.test(line) || !/^\p{L}/u.test(line.trimStart())) {
+      cleaned.push(line)
+      continue
+    }
+    const tail = previous.trimEnd()
+    const head = line.trimStart()
+    const words = tail.match(/\p{L}+/gu)?.length ?? 0
+    const wordBreak = /\p{L}[\p{L}\p{M}]*[-\u00ad]$/u.test(tail)
+    if (!wordBreak && words < 2) {
+      cleaned.push(line)
+      continue
+    }
+    const last = cleaned.length - 1
+    cleaned[last] = cleaned[last].trimEnd()
+    if (wordBreak) {
+      if (tail.endsWith('\u00ad') || /^\p{Ll}/u.test(head)) cleaned[last] = cleaned[last].slice(0, -1)
+      cleaned[last] += head
+    } else {
+      cleaned[last] += ` ${head}`
+    }
+    changed = true
+  }
+  return changed ? cleaned.join('\n') : text
+}
+
+export function cleanedClipboardProse(data: DataTransfer | null): string | null {
+  if (!data || data.files.length || data.getData('text/html') || data.getData('vscode-editor-data')) return null
+  const original = data.getData('text/plain')
+  const cleaned = cleanWrappedText(original)
+  return cleaned === original ? null : cleaned
+}
