@@ -14,7 +14,7 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 
-**[Download md-light.dmg](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg)**
+**[Website und Screenshots](https://krth.dev/md-light/)** · **[Download md-light.dmg](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg)**
 
 </div>
 
