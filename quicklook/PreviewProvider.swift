@@ -34,7 +34,9 @@ final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
         let title = escapeHTML(fileURL.deletingPathExtension().lastPathComponent)
         let html = """
             <!doctype html>
-            <html><head><meta charset="utf-8"><title>\(title)</title><style>\(css)</style></head>
+            <html><head><meta charset="utf-8">
+            <meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+            <title>\(title)</title><style>\(css)</style></head>
             <body><article class="markdown-body">\(body)</article></body></html>
             """
 

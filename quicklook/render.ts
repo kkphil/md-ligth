@@ -14,7 +14,9 @@ import remarkMath from 'remark-math'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
+import { htmlBlock, htmlInline, remarkHtml, type MarkdownHtml } from '../src/remark-html'
 import { remarkHighlight } from '../src/remark-highlight'
+import { htmlWarningClass } from '../src/safe-html'
 
 type Node = {
   type: string
@@ -82,12 +84,33 @@ function rehypeImages() {
   return (tree: Node) => {
     const resolve = (globalThis as { mdlResolveImage?: (src: string) => string }).mdlResolveImage
     const walk = (node: Node) => {
-      if (node.tagName === 'img' && resolve && typeof node.properties?.src === 'string') {
+      if (node.tagName === 'img' && resolve && typeof node.properties?.src === 'string' && !/^data:/i.test(node.properties.src)) {
         node.properties.src = resolve(node.properties.src)
       }
       node.children?.forEach(walk)
     }
     walk(tree)
+  }
+}
+
+function htmlPreview(_state: unknown, node: MarkdownHtml) {
+  const inline = node.type === htmlInline
+  const { children, warning } = node.preview
+  if (!children.length && !warning) return []
+  const content: Node[] = [...children]
+  if (warning) {
+    content.push({
+      type: 'element',
+      tagName: inline ? 'span' : 'div',
+      properties: { className: [htmlWarningClass] },
+      children: [{ type: 'text', value: warning }],
+    })
+  }
+  return {
+    type: 'element',
+    tagName: inline ? 'span' : 'div',
+    properties: { className: [inline ? 'html-preview-inline' : 'html-preview-block'] },
+    children: content,
   }
 }
 
@@ -98,8 +121,11 @@ const processor = unified()
   .use(remarkFrontmatter, ['yaml'])
   .use(remarkHighlight as never)
   .use(remarkMdLight)
+  .use(remarkHtml)
   .use(remarkRehype, {
     handlers: {
+      [htmlInline]: htmlPreview,
+      [htmlBlock]: htmlPreview,
       // YAML front matter as a muted block instead of dropping it.
       yaml: (_state: unknown, node: Node) => ({
         type: 'element',

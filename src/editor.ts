@@ -3,6 +3,7 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import {
   commonmark,
   createCodeBlockCommand,
+  remarkHtmlTransformer,
   remarkPreserveEmptyLinePlugin,
   imageSchema,
   insertHrCommand,
@@ -37,6 +38,7 @@ import { Plugin, PluginKey, Selection, TextSelection } from '@milkdown/kit/prose
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
 import { code, configurePrism } from './extensions/code'
+import { htmlPreviews } from './extensions/html'
 import { configureSerializer, frontMatterValue, markdownExtras } from './extensions/markdown'
 import { insertMathBlock, insertMathInline, math } from './extensions/math'
 import { foldAll, foldCurrent, folding, revealFoldAt, unfoldAll, unfoldCurrent } from './extensions/fold'
@@ -359,13 +361,15 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
       configureSerializer(ctx)
       configurePrism(ctx)
     })
-    // Empty lines are just spacing, not `<br />` in the file.
-    .use(commonmark.filter((plugin) => !(remarkPreserveEmptyLinePlugin as unknown[]).includes(plugin)))
+    // Keep empty lines as spacing and let the HTML extension handle native
+    // Markdown blocks before Milkdown can wrap them in inline paragraphs.
+    .use(commonmark.filter((plugin) => ![...remarkPreserveEmptyLinePlugin, ...remarkHtmlTransformer].includes(plugin)))
     .use(gfm)
     // Before `indent`, so Tab in the last table cell can add a row.
     .use(tables)
     .use(math)
     .use(markdownExtras)
+    .use(htmlPreviews(opts.openLink))
     .use(code)
     .use(history)
     .use(clipboard)

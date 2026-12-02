@@ -389,7 +389,11 @@ body {
 .code-lang::placeholder { color: var(--faint); }
 .code-preview { padding: 14px 0 4px; text-align: center; overflow-x: auto; }
 .code-preview svg { max-width: 100%; height: auto; }
-.code-preview.preview-error { color: var(--tok-tag); font: 12px var(--font-mono); text-align: left; }
+.code-preview.preview-error, .html-preview-warning { color: var(--tok-tag); font: 12px var(--font-mono); text-align: left; }
+.html-preview-block { margin: 0 0 0.9em; overflow-wrap: anywhere; }
+.html-preview-block .html-preview-warning { margin: 4px 0; }
+.html-preview-inline .html-preview-warning { margin-inline: 0.4em; }
+.html-preview-link { color: var(--accent); cursor: pointer; text-decoration: underline; }
 
 .token.comment, .token.prolog, .token.doctype, .token.cdata { color: var(--tok-comment); font-style: italic; }
 .token.keyword, .token.important, .token.atrule, .token.selector, .token.rule { color: var(--tok-keyword); }

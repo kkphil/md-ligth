@@ -175,6 +175,13 @@ rückgängig.
   und ⌘K bearbeitet den Link.
 - **⌘/** schaltet jederzeit in den Markdown-Quelltext und zurück.
 
+**HTML in Markdown:** Der Editor und Quick Look zeigen statische HTML-Elemente
+wie `<sup>`, Tabellen, `<details>` und Dropdowns mit `<select>` und `<option>`.
+Eine kleine Warnung am Inhalt nennt herausgefilterte Tags und Attribute. Im
+Quelltext-Modus kannst du das ursprüngliche HTML bearbeiten. HTML-Links
+unterstützen HTTPS, HTML-Bilder eingebettete Rasterdaten. Für Bilddateien gibt
+es die Markdown-Bildsyntax. Eingezäunte HTML-Codeblöcke bleiben Codebeispiele.
+
 ---
 
 ## Tastenkürzel

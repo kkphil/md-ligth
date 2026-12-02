@@ -57,6 +57,10 @@ h4 { font-size: 1.1em; }
 h5 { font-size: 1em; }
 h6 { font-size: 1em; color: var(--muted); }
 a { color: var(--accent); text-decoration: none; }
+.html-preview-block { margin: 0 0 0.9em; overflow-wrap: anywhere; }
+.html-preview-warning { color: var(--tok-tag); font: 12px ui-monospace, Menlo, monospace; }
+.html-preview-block .html-preview-warning { margin: 4px 0; }
+.html-preview-inline .html-preview-warning { margin-inline: 0.4em; }
 strong { font-weight: 650; }
 mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 2px; }
 del { color: var(--muted); }

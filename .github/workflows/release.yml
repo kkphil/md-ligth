@@ -27,6 +27,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - run: npm run test:html
 
       - name: Build the app (universal)
         run: npx tauri build --target universal-apple-darwin --bundles app
