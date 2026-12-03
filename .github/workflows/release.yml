@@ -47,12 +47,17 @@ jobs:
       - name: Create and verify the DMG and update ZIP
         run: |
           app=src-tauri/target/universal-apple-darwin/release/bundle/macos/md-light.app
+          for binary in "$app/Contents/MacOS/md-light" "$app/Contents/PlugIns/MDLightQuickLook.appex/Contents/MacOS/MDLightQuickLook"; do
+            archs=" $(lipo -archs "$binary") "
+            if [[ "$archs" != *' arm64 '* || "$archs" != *' x86_64 '* ]]; then
+              echo "Missing macOS architecture in $binary: $archs" >&2
+              exit 1
+            fi
+          done
           mkdir dmg
           ditto "$app" dmg/md-light.app
           ln -s /Applications dmg/Applications
           hdiutil create -volname md-light -srcfolder dmg -ov -format UDZO md-light.dmg
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/md-light"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/PlugIns/MDLightQuickLook.appex/Contents/MacOS/MDLightQuickLook"
           ditto -c -k --sequesterRsrc --keepParent "$app" md-light-macos-update.zip
           stage=$(mktemp -d)
           version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
