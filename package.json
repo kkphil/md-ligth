@@ -1,6 +1,6 @@
 {
   "name": "md-light",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A lightweight Typora-style WYSIWYG Markdown editor",
   "scripts": {
     "dev": "vite",
@@ -8,7 +8,7 @@
     "test:html": "vite build --config quicklook/vite.config.ts --logLevel warn && node --test tests/html-preview.test.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
-    "app:build": "tauri build",
+    "app:build": "node scripts/build.mjs",
     "app:install": "bash scripts/install-macos.sh"
   },
   "license": "MIT",

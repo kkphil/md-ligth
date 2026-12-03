@@ -1,13 +1,20 @@
-use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
+
+use semver::Version;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tempfile::{Builder, TempDir};
 
 use crate::err;
 
-const REMOTE: &str = "https://github.com/kkphil/md-ligth.git";
-const BRANCH: &str = "refs/heads/main";
+const LATEST_RELEASE: &str = "https://api.github.com/repos/kkphil/md-ligth/releases/latest";
+const RELEASE_DOWNLOADS: &str = "https://github.com/kkphil/md-ligth/releases/download";
+const UPDATE_ASSET: &str = "md-light-macos-update.zip";
+const MAX_UPDATE_BYTES: u64 = 256 * 1024 * 1024;
 const SCRIPT: &str = include_str!("../../scripts/update-macos.sh");
 const BUILD: Option<&str> = option_env!("MD_LIGHT_BUILD_REVISION");
 
@@ -16,16 +23,38 @@ pub struct Updates(Mutex<UpdateState>);
 
 #[derive(Default)]
 struct UpdateState {
-    latest: Option<String>,
-    building: bool,
+    checked: bool,
+    latest: Option<ReleaseUpdate>,
+    downloading: bool,
     staged: Option<StagedUpdate>,
     restart: bool,
+}
+
+#[derive(Clone)]
+struct ReleaseUpdate {
+    version: Version,
+    url: String,
+    size: u64,
+    sha256: String,
+}
+
+#[derive(serde::Deserialize)]
+struct GitHubRelease {
+    tag_name: String,
+    assets: Vec<GitHubAsset>,
+}
+
+#[derive(serde::Deserialize)]
+struct GitHubAsset {
+    name: String,
+    size: u64,
+    digest: Option<String>,
 }
 
 struct StagedUpdate {
     stage: TempDir,
     installed: PathBuf,
-    revision: String,
+    version: Version,
 }
 
 #[derive(serde::Serialize)]
@@ -33,9 +62,10 @@ struct StagedUpdate {
 pub struct UpdateStatus {
     version: String,
     installed_revision: Option<&'static str>,
-    latest_revision: Option<String>,
-    ready_revision: Option<String>,
-    building: bool,
+    checked: bool,
+    latest_version: Option<String>,
+    ready_version: Option<String>,
+    downloading: bool,
 }
 
 impl UpdateState {
@@ -43,104 +73,172 @@ impl UpdateState {
         UpdateStatus {
             version: app.package_info().version.to_string(),
             installed_revision: BUILD,
-            latest_revision: self.latest.clone(),
-            ready_revision: self.staged.as_ref().map(|update| update.revision.clone()),
-            building: self.building,
+            checked: self.checked,
+            latest_version: self
+                .latest
+                .as_ref()
+                .map(|update| update.version.to_string()),
+            ready_version: self
+                .staged
+                .as_ref()
+                .map(|update| update.version.to_string()),
+            downloading: self.downloading,
         }
     }
 }
 
-fn checked_output(output: Output) -> Result<Vec<u8>, String> {
-    if output.status.success() {
-        return Ok(output.stdout);
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let log = if stderr.trim().is_empty() {
-        &stdout
-    } else {
-        &stderr
-    };
-    let mut tail: Vec<_> = log.lines().rev().take(10).collect();
-    tail.reverse();
-    if tail.is_empty() {
-        Err(format!("Update command exited with {}.", output.status))
-    } else {
-        Err(tail.join("\n"))
+impl GitHubRelease {
+    fn into_update(self, installed: &Version) -> Result<Option<ReleaseUpdate>, String> {
+        let version = Version::parse(self.tag_name.strip_prefix('v').unwrap_or(&self.tag_name))
+            .map_err(|error| format!("Invalid GitHub release version: {error}"))?;
+        if !version.pre.is_empty() || version.cmp_precedence(installed).is_le() {
+            return Ok(None);
+        }
+        let asset = self
+            .assets
+            .into_iter()
+            .find(|asset| asset.name == UPDATE_ASSET)
+            .ok_or_else(|| format!("GitHub release {version} has no macOS update package."))?;
+        let sha256 = asset
+            .digest
+            .as_deref()
+            .and_then(|digest| digest.strip_prefix("sha256:"))
+            .filter(|hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .ok_or_else(|| format!("GitHub release {version} has no valid SHA-256 checksum."))?
+            .to_ascii_lowercase();
+        if asset.size == 0 || asset.size > MAX_UPDATE_BYTES {
+            return Err(format!(
+                "GitHub release {version} has an invalid update package size."
+            ));
+        }
+        Ok(Some(ReleaseUpdate {
+            version,
+            url: format!("{RELEASE_DOWNLOADS}/{}/{UPDATE_ASSET}", self.tag_name),
+            size: asset.size,
+            sha256,
+        }))
     }
 }
 
-fn remote_revision() -> Result<String, String> {
-    let output = Command::new("/usr/bin/git")
-        .args([
-            "-c",
-            "http.lowSpeedLimit=1",
-            "-c",
-            "http.lowSpeedTime=15",
-            "ls-remote",
-            "--exit-code",
-            REMOTE,
-            BRANCH,
-        ])
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
+fn github(timeout: Duration) -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .https_only(true)
+        .timeout_global(Some(timeout))
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .build()
+        .into()
+}
+
+fn latest_update(installed: &Version) -> Result<Option<ReleaseUpdate>, String> {
+    let mut response = match github(Duration::from_secs(30))
+        .get(LATEST_RELEASE)
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "md-light-updater")
+        .call()
+    {
+        Ok(response) => response,
+        Err(ureq::Error::StatusCode(404)) => {
+            return Err("GitHub has no published md-light release.".into())
+        }
+        Err(error) => return Err(format!("Could not check GitHub for updates: {error}")),
+    };
+    let bytes = response
+        .body_mut()
+        .with_config()
+        .limit(1024 * 1024)
+        .read_to_vec()
         .map_err(err)?;
-    let data = checked_output(output)?;
-    let rows = std::str::from_utf8(&data).map_err(err)?;
-    rows.lines()
-        .find_map(|row| {
-            let (revision, reference) = row.split_once('\t')?;
-            (reference == BRANCH
-                && revision.len() == 40
-                && revision.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            .then(|| revision.to_owned())
-        })
-        .ok_or_else(|| "GitHub did not return a valid build revision.".into())
+    let release: GitHubRelease = serde_json::from_slice(&bytes).map_err(err)?;
+    release.into_update(installed)
+}
+
+fn download(update: &ReleaseUpdate, path: &Path) -> Result<(), String> {
+    let mut response = github(Duration::from_secs(600))
+        .get(&update.url)
+        .header("User-Agent", "md-light-updater")
+        .call()
+        .map_err(|error| format!("Could not download version {}: {error}", update.version))?;
+    let mut file = std::fs::File::create(path).map_err(err)?;
+    verify_download(update, response.body_mut().as_reader(), &mut file)
+}
+
+fn verify_download(
+    update: &ReleaseUpdate,
+    input: impl Read,
+    mut file: impl Write,
+) -> Result<(), String> {
+    let mut reader = input.take(update.size + 1);
+    let mut hash = Sha256::new();
+    let mut size = 0;
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let count = reader.read(&mut buffer).map_err(err)?;
+        if count == 0 {
+            break;
+        }
+        size += count as u64;
+        hash.update(&buffer[..count]);
+        file.write_all(&buffer[..count]).map_err(err)?;
+    }
+    if size != update.size || format!("{:x}", hash.finalize()) != update.sha256 {
+        return Err(
+            "The downloaded update does not match GitHub's size or SHA-256 checksum.".into(),
+        );
+    }
+    Ok(())
 }
 
 fn installed_bundle() -> Result<PathBuf, String> {
     let executable = std::env::current_exe()
-        .map_err(err)?
-        .canonicalize()
+        .and_then(|path| path.canonicalize())
         .map_err(err)?;
     let bundle = executable.ancestors().nth(3).filter(|path| {
-        path.extension().is_some_and(|ext| ext == "app")
+        cfg!(target_os = "macos")
+            && path.extension().is_some_and(|ext| ext == "app")
             && path.join("Contents/Info.plist").is_file()
             && path.join("Contents/MacOS/md-light") == executable
+            && !path
+                .components()
+                .any(|part| part.as_os_str() == "AppTranslocation")
     });
-    bundle
-        .map(PathBuf::from)
-        .ok_or_else(|| "Install md-light as a macOS app before using in-app updates.".into())
+    bundle.map(PathBuf::from).ok_or_else(|| {
+        "Move md-light to Applications or ~/Applications and open the installed copy to use updates.".into()
+    })
 }
 
-fn prepare(revision: String) -> Result<StagedUpdate, String> {
+fn prepare(update: ReleaseUpdate) -> Result<StagedUpdate, String> {
     let installed = installed_bundle()?;
-    // Keep the prepared bundle beside the installation so replacing it uses a rename.
+    // Staging beside the installation lets the helper replace the bundle using a rename.
     let stage = Builder::new()
         .prefix(".md-light-update-")
-        .tempdir_in(
-            installed
-                .parent()
-                .ok_or("Cannot find the application folder.")?,
-        )
-        .map_err(err)?;
-    let work = Builder::new()
-        .prefix("md-light-build-")
-        .tempdir()
-        .map_err(err)?;
+        .tempdir_in(installed.parent().ok_or("Cannot find the application folder.")?)
+        .map_err(|error| format!("Cannot stage an update beside md-light. Move the app to a writable Applications folder and reopen it. {error}"))?;
+    let archive = stage.path().join(UPDATE_ASSET);
+    download(&update, &archive)?;
     let output = Command::new("/bin/bash")
         .args(["-c", SCRIPT, "md-light-updater", "prepare"])
-        .arg(work.path())
-        .arg(stage.path().join("md-light.app"))
-        .arg(&installed)
-        .args([REMOTE, &revision])
+        .arg(&archive)
+        .arg(stage.path())
+        .arg(update.version.to_string())
         .output()
         .map_err(err)?;
-    checked_output(output)?;
+    if !output.status.success() {
+        let log = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "Could not prepare the macOS update ({}). {}",
+            output.status,
+            log.trim()
+        ));
+    }
+    std::fs::remove_file(archive).map_err(err)?;
     Ok(StagedUpdate {
         stage,
         installed,
-        revision,
+        version: update.version,
     })
 }
 
@@ -151,45 +249,48 @@ pub fn update_status(app: AppHandle, updates: State<Updates>) -> UpdateStatus {
 
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<UpdateStatus, String> {
-    let latest = tauri::async_runtime::spawn_blocking(remote_revision)
+    let version = app.package_info().version.clone();
+    let latest = tauri::async_runtime::spawn_blocking(move || latest_update(&version))
         .await
         .map_err(err)??;
     let updates = app.state::<Updates>();
     let mut state = updates.0.lock().unwrap();
-    state.latest = Some(latest);
+    if !state.downloading && !state.restart {
+        if state.staged.as_ref().is_some_and(|staged| {
+            latest
+                .as_ref()
+                .is_none_or(|latest| staged.version != latest.version)
+        }) {
+            state.staged = None;
+        }
+        state.checked = true;
+        state.latest = latest;
+    }
     Ok(state.status(&app))
 }
 
 #[tauri::command]
 pub async fn prepare_update(app: AppHandle) -> Result<UpdateStatus, String> {
-    let revision = {
+    let update = {
         let updates = app.state::<Updates>();
         let mut state = updates.0.lock().unwrap();
-        if state.building || state.restart {
+        if state.downloading || state.restart || state.staged.is_some() {
             return Ok(state.status(&app));
         }
         let latest = state
             .latest
             .clone()
             .ok_or("Check GitHub for updates first.")?;
-        if Some(latest.as_str()) == BUILD
-            || state
-                .staged
-                .as_ref()
-                .is_some_and(|other| other.revision == latest)
-        {
-            return Ok(state.status(&app));
-        }
-        state.building = true;
+        state.downloading = true;
         latest
     };
-    let prepared = tauri::async_runtime::spawn_blocking(move || prepare(revision))
+    let prepared = tauri::async_runtime::spawn_blocking(move || prepare(update))
         .await
         .map_err(err)
         .and_then(|result| result);
     let updates = app.state::<Updates>();
     let mut state = updates.0.lock().unwrap();
-    state.building = false;
+    state.downloading = false;
     state.staged = Some(prepared?);
     Ok(state.status(&app))
 }
@@ -199,8 +300,11 @@ pub fn install_update(app: AppHandle, window: WebviewWindow) -> Result<(), Strin
     let updates = app.state::<Updates>();
     {
         let mut state = updates.0.lock().unwrap();
-        if state.staged.is_none() || state.building {
-            return Err("No prepared update is ready to install.".into());
+        if state.restart {
+            return Ok(());
+        }
+        if state.staged.is_none() {
+            return Err("No downloaded update is ready to install.".into());
         }
         state.restart = true;
     }
@@ -224,7 +328,7 @@ pub fn install_on_exit(app: &AppHandle) -> Result<(), String> {
     let update = state
         .staged
         .as_ref()
-        .ok_or("The prepared update is missing.")?;
+        .ok_or("The downloaded update is missing.")?;
     let log_path = app.path().app_log_dir().map_err(err)?.join("update.log");
     if let Some(parent) = log_path.parent() {
         std::fs::create_dir_all(parent).map_err(err)?;
@@ -240,6 +344,7 @@ pub fn install_on_exit(app: &AppHandle) -> Result<(), String> {
         ])
         .arg(update.stage.path().join("md-light.app"))
         .arg(&update.installed)
+        .arg(app.package_info().version.to_string())
         .stdin(Stdio::null())
         .stdout(log.try_clone().map_err(err)?)
         .stderr(log)
@@ -247,4 +352,66 @@ pub fn install_on_exit(app: &AppHandle) -> Result<(), String> {
         .map_err(err)?;
     let _ = state.staged.take().unwrap().stage.keep();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CONTENTS: &[u8] = b"update package";
+
+    fn release(tag: &str) -> GitHubRelease {
+        serde_json::from_value(serde_json::json!({
+            "tag_name": tag,
+            "assets": [{
+                "name": UPDATE_ASSET,
+                "size": CONTENTS.len(),
+                "digest": format!("sha256:{:x}", Sha256::digest(CONTENTS))
+            }]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn offers_only_newer_stable_releases() {
+        let installed = Version::parse("0.1.2").unwrap();
+        for tag in ["v0.1.1", "v0.1.2", "v0.1.2+other", "v0.1.10-beta.1"] {
+            let mut older = release(tag);
+            older.assets.clear();
+            assert!(older.into_update(&installed).unwrap().is_none());
+        }
+        let update = release("v0.1.10").into_update(&installed).unwrap().unwrap();
+        assert_eq!(update.version, Version::parse("0.1.10").unwrap());
+        assert_eq!(
+            update.url,
+            format!("{RELEASE_DOWNLOADS}/v0.1.10/{UPDATE_ASSET}")
+        );
+    }
+
+    #[test]
+    fn requires_a_release_asset_with_a_checksum() {
+        let installed = Version::parse("0.1.2").unwrap();
+        let mut missing = release("v0.1.3");
+        missing.assets[0].name = "md-light.dmg".into();
+        assert!(missing.into_update(&installed).is_err());
+        let mut unsigned = release("v0.1.3");
+        unsigned.assets[0].digest = None;
+        assert!(unsigned.into_update(&installed).is_err());
+    }
+
+    #[test]
+    fn verifies_the_download_before_unpacking() {
+        let installed = Version::parse("0.1.2").unwrap();
+        let update = release("v0.1.3").into_update(&installed).unwrap().unwrap();
+        let mut output = Vec::new();
+        assert!(verify_download(&update, CONTENTS, &mut output).is_ok());
+        assert_eq!(&output, CONTENTS);
+        for bad in [
+            &b"update packag"[..],
+            &b"update packag!"[..],
+            &b"update packages"[..],
+        ] {
+            assert!(verify_download(&update, bad, std::io::sink()).is_err());
+        }
+    }
 }

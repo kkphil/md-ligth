@@ -3,9 +3,10 @@ import { invoke } from '@tauri-apps/api/core'
 interface UpdateStatus {
   version: string
   installedRevision: string | null
-  latestRevision: string | null
-  readyRevision: string | null
-  building: boolean
+  checked: boolean
+  latestVersion: string | null
+  readyVersion: string | null
+  downloading: boolean
 }
 
 export function createUpdatesPanel(panel: HTMLElement, closeSettings: () => void) {
@@ -16,10 +17,10 @@ export function createUpdatesPanel(panel: HTMLElement, closeSettings: () => void
     <pre class="update-error" hidden></pre>
     <div class="update-actions">
       <button type="button" data-update="check">Check for Updates</button>
-      <button type="button" data-update="prepare" hidden>Build Update</button>
+      <button type="button" data-update="prepare" hidden>Download Update</button>
       <button type="button" data-update="install" hidden>Restart and Install</button>
     </div>
-    <p class="hint">Updates are built from the project’s GitHub repository. The build can take a few minutes and runs while you edit.</p>`
+    <p class="hint">Updates download from GitHub while you edit. You can save any open changes before restarting.</p>`
 
   const installed = panel.querySelector<HTMLElement>('.update-installed')!
   const message = panel.querySelector<HTMLElement>('.update-status')!
@@ -33,25 +34,25 @@ export function createUpdatesPanel(panel: HTMLElement, closeSettings: () => void
 
   function render() {
     const build = status?.installedRevision?.slice(0, 7)
-    const latest = status?.latestRevision
-    const ready = status?.readyRevision
-    const building = busy === 'prepare' || status?.building
+    const latest = status?.latestVersion
+    const ready = status?.readyVersion
+    const downloading = busy === 'prepare' || status?.downloading
     installed.textContent = status ? `Version ${status.version}${build ? ` · ${build}` : ''}` : ''
-    check.disabled = Boolean(busy || building)
-    prepare.hidden = !latest || latest === status?.installedRevision || latest === ready
-    prepare.disabled = Boolean(busy || building)
+    check.disabled = Boolean(busy || downloading)
+    prepare.hidden = !latest || latest === ready
+    prepare.disabled = Boolean(busy || downloading)
     install.hidden = !ready
-    install.disabled = Boolean(busy || building)
+    install.disabled = Boolean(busy || downloading)
     if (busy === 'check') message.textContent = 'Checking GitHub…'
-    else if (building) message.textContent = 'Building the update…'
+    else if (downloading) message.textContent = 'Downloading and verifying the update…'
     else if (busy === 'install') message.textContent = 'Waiting for the editor to quit…'
-    else if (ready) message.textContent = `Build ${ready.slice(0, 7)} is ready to install.`
-    else if (latest && latest === status?.installedRevision) message.textContent = 'You’re up to date.'
-    else if (latest) message.textContent = `Build ${latest.slice(0, 7)} is available on GitHub.`
-    else message.textContent = 'Check GitHub for the latest build.'
+    else if (ready) message.textContent = `Version ${ready} is ready to install.`
+    else if (latest) message.textContent = `Version ${latest} is available.`
+    else if (status?.checked) message.textContent = 'You’re up to date.'
+    else message.textContent = 'Check GitHub for the latest release.'
 
     clearTimeout(timer)
-    if (!busy && status?.building && !panel.hidden && panel.closest('dialog')?.open) {
+    if (!busy && status?.downloading && !panel.hidden && panel.closest('dialog')?.open) {
       timer = window.setTimeout(() => void refresh(), 1500)
     }
   }
@@ -83,7 +84,7 @@ export function createUpdatesPanel(panel: HTMLElement, closeSettings: () => void
       }
     } catch (value) {
       showError(value)
-      if (action === 'prepare' && status) status.building = false
+      if (action === 'prepare' && status) status.downloading = false
     } finally {
       busy = null
       render()

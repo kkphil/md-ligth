@@ -8,7 +8,7 @@ APP="${1:?usage: quicklook/build.sh path/to/md-light.app}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 APPEX="$APP/Contents/PlugIns/MDLightQuickLook.appex"
-VERSION="$(node -p "require('$ROOT/src-tauri/tauri.conf.json').version")"
+VERSION="$(cd "$ROOT" && node -p 'require("./src-tauri/tauri.conf.json").version')"
 # Architectures to build; QL_ARCHS="arm64 x86_64" makes a universal binary (release builds).
 ARCHS="${QL_ARCHS:-$(uname -m)}"
 
@@ -23,6 +23,7 @@ SLICES=()
 for ARCH in $ARCHS; do
   xcrun swiftc -O -swift-version 5 -parse-as-library -application-extension \
     -module-name MDLightQuickLook \
+    -module-cache-path "$HERE/build/module-cache" \
     -target "$ARCH-apple-macos12.0" \
     -framework Quartz -framework JavaScriptCore -framework UniformTypeIdentifiers \
     -Xlinker -e -Xlinker _NSExtensionMain \

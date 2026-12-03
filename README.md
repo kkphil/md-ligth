@@ -45,45 +45,29 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 *Systemeinstellungen → Datenschutz & Sicherheit → Trotzdem öffnen* wählen,
 weil die App (noch) nicht von Apple notarisiert ist.
 
-**Aus dem Quellcode:** md-light wird als echte Mac-App gebaut und in den
-Programme-Ordner installiert. Danach startest du sie wie jede andere App über
-Spotlight, Launchpad oder das Dock.
-
-### 1. Voraussetzungen (einmalig)
-
-| Was | Wozu | Installation |
-| --- | --- | --- |
-| macOS 12 Monterey oder neuer | Zielsystem | – |
-| Xcode Command Line Tools | Compiler, Quick-Look-Erweiterung | `xcode-select --install` |
-| Node.js 20 oder neuer | Build der Oberfläche | `brew install node` oder [nodejs.org](https://nodejs.org) |
-| Rust | Build der App | siehe unten |
-
-Rust installieren:
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source "$HOME/.cargo/env"
-```
-
-### 2. App bauen und installieren
+### Aus dem Quellcode bauen
 
 ```bash
 git clone https://github.com/kkphil/md-ligth.git
 cd md-ligth
-npm install
-npm run app:install
 ```
 
-`npm run app:install` erledigt alles in einem Schritt:
+| System | Build starten | Ergebnis |
+| --- | --- | --- |
+| macOS 12+ (Apple Silicon oder Intel) | `bash scripts/build.sh` | `src-tauri/target/release/bundle/macos/md-light.app` mit Quick Look |
+| Windows 10/11 (x64 oder ARM64) | `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1` | Setup unter `src-tauri/target/release/bundle/nsis/` |
+| Linux (x64 oder ARM64, Debian/Ubuntu, Fedora, Arch) | `bash scripts/build.sh` | `src-tauri/target/release/md-light` |
 
-1. Es baut md-light als optimierte Mac-App (Release-Build für deinen Mac, Apple Silicon oder Intel).
-2. Es baut die Quick-Look-Erweiterung und bettet sie in die App ein.
-3. Es installiert die App nach `/Applications/md-light.app`.
-4. Es meldet App und Erweiterung bei macOS an und startet md-light.
+Der Build richtet fehlendes Node.js, Rust und die nativen Build-Werkzeuge ein.
+Für die erste Einrichtung ist Internet erforderlich. Bestätige bei Bedarf den
+Systeminstaller oder die `sudo`-Abfrage. Wenn npm bereits verfügbar ist, startet
+auch `npm run app:build` denselben Build.
 
-Der erste Build dauert einige Minuten, spätere Builds gehen deutlich schneller.
+Auf macOS kannst du mit `bash scripts/install-macos.sh` in einem Schritt bauen,
+die App in den Programme-Ordner installieren und starten. Falls `/Applications`
+Schreibrechte erfordert, verwendet das Skript `~/Applications`.
 
-### 3. md-light als Standard für Markdown-Dateien
+### md-light als Standard für Markdown-Dateien
 
 1. Im Finder auf eine beliebige `.md`-Datei rechtsklicken → **Informationen**.
 2. Unter **Öffnen mit** md-light auswählen.
@@ -93,17 +77,23 @@ Ab dann öffnet ein Doppelklick auf jede Markdown-Datei md-light.
 
 ### Aktualisieren
 
-Unter **Settings → Updates** kannst du auf GitHub nach einem neueren Stand
-suchen, ihn mit den installierten Entwicklungswerkzeugen bauen und mit
-**Restart and Install** übernehmen. Dabei gelten die üblichen Speicherabfragen.
+Auf dem Mac lädt **Settings → Updates → Check for Updates** die Informationen
+zum neuesten GitHub-Release. **Download Update** lädt das fertige App-Paket und
+prüft seine SHA-256-Prüfsumme. **Restart and Install** fragt bei ungespeicherten
+Änderungen nach und startet md-light nach dem Austausch neu. Das funktioniert ab
+Version **0.1.2** auch für Apps, die per DMG in einen beschreibbaren
+Programme-Ordner installiert wurden.
 
-Alternativ funktioniert die Aktualisierung im Terminal:
+Wer Version **0.1.1 oder älter** nutzt, installiert einmalig die aktuelle DMG
+über die bestehende App. Danach stehen weitere GitHub-Releases in der App zur
+Verfügung. [DMG herunterladen](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg)
+
+Quellcode-Installationen kannst du auf macOS auch im Terminal aktualisieren.
 
 ```bash
 cd md-ligth
 git pull
-npm install
-npm run app:install
+bash scripts/install-macos.sh
 ```
 
 Die installierte App wird ersetzt. Einstellungen und die Ordnerliste der
@@ -390,7 +380,7 @@ formatiert statt als Rohtext:
 - Bilder relativ zur Datei, zum Beispiel aus `./_assets`
 - Hell- und Dunkelmodus passend zum System
 
-Die Erweiterung wird von `npm run app:install` automatisch gebaut und angemeldet.
+Die Erweiterung wird von `bash scripts/install-macos.sh` automatisch gebaut und angemeldet.
 
 ---
 
@@ -399,16 +389,15 @@ Die Erweiterung wird von `npm run app:install` automatisch gebaut und angemeldet
 <details>
 <summary><b><code>cargo metadata</code> … No such file or directory</b></summary>
 
-Rust ist nicht installiert oder im Terminal noch nicht geladen. Installiere es
-wie unter [Voraussetzungen](#1-voraussetzungen-einmalig) beschrieben, oder führe
-`source "$HOME/.cargo/env"` aus bzw. öffne ein neues Terminalfenster.
+Starte den Build über das [Build-Skript für dein System](#aus-dem-quellcode-bauen).
+Es installiert Rust bei Bedarf und macht Cargo für den Build verfügbar.
 </details>
 
 <details>
 <summary><b>Der Build bricht mit einem Fehler zu <code>cc</code>, <code>linker</code> oder <code>xcrun</code> ab</b></summary>
 
-Die Xcode Command Line Tools fehlen: `xcode-select --install`, danach
-`npm run app:install` erneut ausführen.
+Bestätige die Installation der Apple Command Line Tools, wenn macOS danach fragt.
+Falls die Installation abgebrochen wurde, starte den Build erneut.
 </details>
 
 <details>
@@ -419,15 +408,13 @@ Die Xcode Command Line Tools fehlen: `xcode-select --install`, danach
 2. Setze Quick Look im Terminal zurück: `qlmanage -r && qlmanage -r cache`
 3. Starte den Finder neu: ⌥ + Rechtsklick auf das Finder-Icon im Dock → **Neu starten**.
 
-Gibt `npm run app:install` eine Warnung zur Quick-Look-Erweiterung aus, wurde
-md-light trotzdem installiert. Die Meldung darüber nennt die Ursache.
 </details>
 
 <details>
 <summary><b>Doppelklick auf eine <code>.md</code>-Datei öffnet eine andere App</b></summary>
 
 Lege md-light als Standard fest, siehe
-[Standard für Markdown-Dateien](#3-md-light-als-standard-für-markdown-dateien).
+[Standard für Markdown-Dateien](#md-light-als-standard-für-markdown-dateien).
 </details>
 
 ---
