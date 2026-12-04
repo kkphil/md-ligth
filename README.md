@@ -14,7 +14,7 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 
-**[Website und Screenshots](https://krth.dev/md-light/)** · **[Download md-light.dmg](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg)**
+**[Website und Screenshots](https://krth.dev/md-light/)** · **[Download md-light.dmg](https://krth.dev/md-light/)**
 
 </div>
 
@@ -40,7 +40,7 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 
 ## Installation
 
-**Am schnellsten:** [md-light.dmg herunterladen](https://github.com/kkphil/md-ligth/releases/latest/download/md-light.dmg),
+**Am schnellsten:** [md-light.dmg herunterladen](https://krth.dev/md-light/),
 öffnen und md-light in den Programme-Ordner ziehen. Beim ersten Start einmal
 *Systemeinstellungen → Datenschutz & Sicherheit → Trotzdem öffnen* wählen,
 weil die App (noch) nicht von Apple notarisiert ist.
