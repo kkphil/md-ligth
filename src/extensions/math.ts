@@ -5,7 +5,7 @@
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import remarkMath from 'remark-math'
-import { InputRule } from '@milkdown/kit/prose/inputrules'
+import { InputRule, undoInputRule } from '@milkdown/kit/prose/inputrules'
 import { keymap } from '@milkdown/kit/prose/keymap'
 import type { Node as PMNode } from '@milkdown/kit/prose/model'
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@milkdown/kit/prose/state'
@@ -190,14 +190,111 @@ export const mathEditing = $prose(() => new Plugin({
   },
 }))
 
+const mathRevertKey = new PluginKey<number | null>('mdl-math-revert')
+
+function revertInlineMath(view: EditorView) {
+  const caret = mathRevertKey.getState(view.state)
+  if (caret == null) return false
+  return undoInputRule(view.state, (tr) =>
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView()))
+}
+
+function revertOnEscape(view: EditorView, event: KeyboardEvent) {
+  return event.key === 'Escape' && !event.isComposing && !event.altKey && !event.ctrlKey &&
+    !event.metaKey && !event.shiftKey && revertInlineMath(view)
+}
+
+const mathRevert = $prose(() => new Plugin<number | null>({
+  key: mathRevertKey,
+  state: {
+    init: () => null,
+    apply(tr, previous) {
+      return tr.getMeta(mathRevertKey) ?? (tr.docChanged || tr.selectionSet ? null : previous)
+    },
+  },
+  props: { handleKeyDown: revertOnEscape },
+  view(view) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'popup popup-button math-revert'
+    button.setAttribute('aria-keyshortcuts', 'Escape')
+    button.hidden = true
+    const key = document.createElement('kbd')
+    key.setAttribute('aria-hidden', 'true')
+    key.textContent = 'esc'
+    button.append(key, 'revert changes')
+    document.body.append(button)
+
+    const scroller = view.dom.closest('#scroller')
+    let frame = 0
+    function position() {
+      frame = 0
+      if (mathRevertKey.getState(view.state) == null ||
+          (!view.hasFocus() && document.activeElement !== button) || !view.dom.getClientRects().length) {
+        button.hidden = true
+        return
+      }
+
+      const caret = view.coordsAtPos(view.state.selection.head)
+      const bounds = scroller?.getBoundingClientRect()
+      const left = (bounds?.left ?? 0) + 4
+      const right = (bounds?.right ?? window.innerWidth) - 4
+      const top = (bounds?.top ?? 0) + 4
+      const bottom = (bounds?.bottom ?? window.innerHeight) - 4
+      button.hidden = caret.bottom <= top || caret.top >= bottom
+      if (button.hidden) return
+
+      const above = caret.top - button.offsetHeight - 4
+      button.style.top = `${above >= top ? above : caret.bottom + 4}px`
+      button.style.left = `${Math.max(left, Math.min(caret.left - 4, right - button.offsetWidth))}px`
+    }
+
+    function schedulePosition() {
+      if (!frame) frame = requestAnimationFrame(position)
+    }
+
+    button.addEventListener('mousedown', (event) => event.preventDefault())
+    button.addEventListener('click', () => { if (revertInlineMath(view)) view.focus() })
+    button.addEventListener('keydown', (event) => {
+      if (!revertOnEscape(view, event)) return
+      event.preventDefault()
+      view.focus()
+    })
+    button.addEventListener('blur', schedulePosition)
+    view.dom.addEventListener('focus', schedulePosition)
+    view.dom.addEventListener('blur', schedulePosition)
+    document.addEventListener('scroll', schedulePosition, true)
+    window.addEventListener('resize', schedulePosition)
+
+    return {
+      update() {
+        if (mathRevertKey.getState(view.state) == null) button.hidden = true
+        else schedulePosition()
+      },
+      destroy() {
+        cancelAnimationFrame(frame)
+        view.dom.removeEventListener('focus', schedulePosition)
+        view.dom.removeEventListener('blur', schedulePosition)
+        document.removeEventListener('scroll', schedulePosition, true)
+        window.removeEventListener('resize', schedulePosition)
+        button.remove()
+      },
+    }
+  },
+}))
+
 /** Typing `$x^2$` turns into inline math (unless the `$` is escaped). */
 export const mathInlineInputRule = $inputRule((ctx) =>
   new InputRule(/(?<![\\$\w])\$([^\s$](?:[^$]*[^\s$\\])?)\$$/, (state, match, start, end) => {
     const type = mathInlineSchema.type(ctx)
-    if (state.doc.resolve(start).parent.type.spec.code) return null
+    const { parent } = state.doc.resolve(start)
+    if (parent.type.spec.code || parent.isInline) return null
     const node = type.create(null, state.schema.text(match[1]))
     const tr = state.tr.replaceWith(start, end, node)
-    return tr.setSelection(TextSelection.create(tr.doc, start + node.nodeSize))
+    const after = start + node.nodeSize
+    if (!tr.doc.resolve(after).nodeAfter?.text?.startsWith(' ')) tr.insertText(' ', after)
+    return tr.setSelection(TextSelection.create(tr.doc, after + 1))
+      .setMeta(mathRevertKey, start + match[0].length)
   }))
 
 /** `$$` + Enter on an empty line opens a math block. */
@@ -293,6 +390,7 @@ export const math = [
   mathInlineView,
   mathBlockView,
   mathEditing,
+  mathRevert,
   mathInlineInputRule,
   mathBlockKeymap,
   leaveBlockKeymap,

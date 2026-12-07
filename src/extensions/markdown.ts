@@ -95,7 +95,10 @@ export function configureSerializer(ctx: Ctx) {
       handlers: {
         ...prev.handlers,
         text: (node: any, parent: any, state: any, info: any) => {
-          const out: string = text ? (text as any)(node, parent, state, info) : state.safe(node.value, info)
+          // Milkdown skips escaping some text that ends in whitespace.
+          const out: string = text && !node.value.includes('$')
+            ? text(node, parent, state, info)
+            : state.safe(node.value, info)
           return out.replace(/^\\\[(!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]|TOC\])/i, '[$1')
         },
       },

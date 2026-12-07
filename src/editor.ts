@@ -43,6 +43,7 @@ import { configureSerializer, frontMatterValue, markdownExtras } from './extensi
 import { insertMathBlock, insertMathInline, math } from './extensions/math'
 import { foldAll, foldCurrent, folding, revealFoldAt, unfoldAll, unfoldCurrent } from './extensions/fold'
 import { linkEditor, slashMenu } from './extensions/popups'
+import { listToolbar } from './extensions/list'
 import { createTable, pasteIntoTable, tableAt, tableFromClipboard, tables } from './extensions/table'
 import { cleanedClipboardProse, readClipboardTable } from './clipboard'
 import { IMAGE_EXT } from './images'
@@ -367,6 +368,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     .use(gfm)
     // Before `indent`, so Tab in the last table cell can add a row.
     .use(tables)
+    .use(listToolbar)
     .use(math)
     .use(markdownExtras)
     .use(htmlPreviews(opts.openLink))

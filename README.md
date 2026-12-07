@@ -142,6 +142,16 @@ Listen, To-dos, Zitat, Callout, Codeblock, Formel, Tabelle, Bild, Trennlinie,
 Inhaltsverzeichnis, Diagramm und Front Matter. Die Suche versteht englische
 und deutsche Begriffe, etwa `/tabelle` oder `/formel`.
 
+**Listenart ändern.** Setze den Cursor direkt hinter das Listenzeichen und
+fahre mit der Maus über den kleinen Schalter. Mit `-`, `1.` oder `☐`
+wechselst du zwischen Aufzählung, Nummerierung und Checkliste für alle
+Einträge derselben Liste auf dieser Ebene.
+
+**Inline-Formeln.** Das schließende `$` rendert die Formel und setzt den Cursor
+hinter ein Leerzeichen. Direkt danach macht **Esc** oder ein Klick auf
+**revert changes** die Umwandlung rückgängig. Die Dollarzeichen bleiben auch
+nach Speichern und Wiederöffnen als Text erhalten.
+
 **Zeichen-Kürzel:** Tippst du ein Kürzel und danach ein Leerzeichen, wird es
 ersetzt: `->` → →, `<-` → ←, `<->` → ↔, `=>` → ⇒, `<=>` → ⇔, `!=` → ≠,
 `<=` → ≤, `>=` → ≥, `~=` → ≈, `+-` → ±. Eigene Kürzel legst du in den
@@ -447,16 +457,18 @@ deploy/                 nginx-Konfiguration und Anleitung zum Hosten der Website
 
 ### Neue Version veröffentlichen
 
-1. Versionsnummer in `src-tauri/tauri.conf.json` erhöhen, zum Beispiel auf `0.2.0`, und committen.
-2. Einen Tag pushen:
+1. Die Versionsnummer in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`,
+   `src-tauri/Cargo.lock`, `package.json` und `package-lock.json` aktualisieren
+   und committen.
+2. Den Commit und den passenden Versions-Tag pushen.
    ```bash
    git tag v0.2.0
-   git push origin v0.2.0
+   git push origin main v0.2.0
    ```
 
 Die GitHub-Action *Release* baut daraufhin `md-light.dmg` (Apple Silicon und
-Intel, mit Quick-Look-Erweiterung) und veröffentlicht sie als Release. Der
-Download-Knopf auf der Website zeigt automatisch auf die neueste Version.
+Intel, mit Quick-Look-Erweiterung) und das ZIP für den integrierten Updater.
+Der Release enthält beide Downloads.
 
 ---
 
