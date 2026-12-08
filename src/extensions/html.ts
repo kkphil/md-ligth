@@ -41,7 +41,7 @@ function htmlSchema(inline: boolean) {
 const inlineHtmlSchema = htmlSchema(true)
 const blockHtmlSchema = htmlSchema(false)
 
-function buildNode(node: HtmlNode, openLink: (href: string) => void): Node {
+function buildNode(node: HtmlNode, openLink: (href: string) => void, resolveImage: (src: string) => string): Node {
   if (node.type === 'text') return document.createTextNode(node.value)
 
   const element = document.createElement(node.tagName)
@@ -57,23 +57,28 @@ function buildNode(node: HtmlNode, openLink: (href: string) => void): Node {
         event.preventDefault()
         openLink(value)
       })
+    } else if (node.tagName === 'img' && name === 'src' && typeof value === 'string') {
+      element.setAttribute('src', /^data:/i.test(value) ? value : resolveImage(value))
     } else {
       element.setAttribute(name, value === true ? '' : String(value))
     }
   }
-  for (const child of node.children) element.append(buildNode(child, openLink))
+  for (const child of node.children) element.append(buildNode(child, openLink, resolveImage))
   return element
 }
 
-export function htmlPreviews(openLink: (href: string) => void) {
+export function htmlPreviews(openLink: (href: string) => void, resolveImage: (src: string) => string) {
   const view = (schema: ReturnType<typeof htmlSchema>, inline: boolean) =>
     $view(schema.node, () => (node: PMNode) => {
       const dom = document.createElement(inline ? 'span' : 'div')
       dom.className = inline ? 'html-preview html-preview-inline' : 'html-preview html-preview-block'
       dom.contentEditable = 'false'
       const preview = node.attrs.preview as HtmlPreview
+      if (preview.children.length === 1 && preview.children[0].type === 'element' && preview.children[0].tagName === 'img') {
+        dom.classList.add('image-draggable')
+      }
       dom.hidden = !preview.children.length && !preview.warning
-      for (const child of preview.children) dom.append(buildNode(child, openLink))
+      for (const child of preview.children) dom.append(buildNode(child, openLink, resolveImage))
       if (preview.warning) {
         const warning = document.createElement(inline ? 'span' : 'div')
         warning.className = htmlWarningClass

@@ -147,7 +147,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
   const lectureRegex = field<HTMLInputElement>('lectureRegex')
   const lecturePreview = form.querySelector<HTMLParagraphElement>('.lecture-preview')!
   const updatePanel = form.querySelector<HTMLElement>('[data-panel=updates]')
-  const updates = updatePanel ? createUpdatesPanel(updatePanel, () => dialog.close()) : null
+  const updates = updatePanel ? createUpdatesPanel(updatePanel, () => dialog.close(), () => getSettings().autoUpdate) : null
   let lectureDraft = false
 
   function previewLecture(save = false) {
@@ -233,6 +233,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
     documentOpen: field<HTMLSelectElement>('documentOpen').value as Settings['documentOpen'],
     defaultMode: field<HTMLSelectElement>('defaultMode').value as Settings['defaultMode'],
     spellcheck: field<HTMLInputElement>('spellcheck').checked,
+    autoUpdate: field<HTMLInputElement>('autoUpdate')?.checked ?? getSettings().autoUpdate,
     autoSave: field<HTMLInputElement>('autoSave').checked,
     autoSaveDelay: Number(field<HTMLSelectElement>('autoSaveDelay').value),
     cleanPdfPaste: field<HTMLInputElement>('cleanPdfPaste').checked,
@@ -309,6 +310,10 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
       if (updatePanel && !updatePanel.hidden) void updates?.refresh()
     },
     /** Another window changed the settings. */
-    refresh() { if (dialog.open) fill(getSettings()) },
+    refresh() {
+      if (!dialog.open) return
+      fill(getSettings())
+      if (updatePanel && !updatePanel.hidden) updates?.render()
+    },
   }
 }

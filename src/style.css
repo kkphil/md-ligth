@@ -277,6 +277,9 @@ body {
 
 .ProseMirror img { max-width: 100%; border-radius: 4px; vertical-align: middle; }
 .ProseMirror img.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+.ProseMirror img.image-draggable, .ProseMirror .image-draggable img { cursor: grab; -webkit-user-drag: none; }
+.ProseMirror.dragging-image, .ProseMirror.dragging-image img { cursor: grabbing; user-select: none; }
+.image-drop-guide { position: fixed; z-index: 20; pointer-events: none; background: var(--accent); border-radius: 1px; }
 
 .ProseMirror table {
   border-collapse: collapse;

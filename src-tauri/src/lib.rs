@@ -950,12 +950,15 @@ fn request_quit(app: &AppHandle) {
             let _ = app.emit_to(window.label(), "menu", "quit");
         }
         None => {
+            if state.quitting.swap(true, Ordering::SeqCst) {
+                return;
+            }
             if let Err(error) = updates::install_on_exit(app) {
+                state.quitting.store(false, Ordering::SeqCst);
                 cancel_quit(app.clone());
                 let _ = app.emit("update-failed", error);
                 return;
             }
-            state.quitting.store(true, Ordering::SeqCst);
             let _ = write_session(app, &state.documents.lock().unwrap());
             app.exit(0);
         }
@@ -1249,7 +1252,10 @@ fn handle_run_event(app: &AppHandle, event: RunEvent) {
     }
     #[cfg(target_os = "macos")]
     match event {
-        RunEvent::Ready => set_zoom_shortcut(),
+        RunEvent::Ready => {
+            set_zoom_shortcut();
+            updates::start_automatic_updates(app);
+        }
         // macOS delivers queued Finder opens before the first MainEventsCleared.
         RunEvent::MainEventsCleared if WINDOW_COUNTER.load(Ordering::SeqCst) == 0 => {
             let _ = open_window(app, None);

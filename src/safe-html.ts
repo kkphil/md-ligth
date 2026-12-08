@@ -59,7 +59,7 @@ const text: AttributeRule = () => true
 const boolean: AttributeRule = () => true
 const boundedInteger: AttributeRule = (value) => /^-?[0-9]{1,6}$/.test(value)
 const span: AttributeRule = (value) => /^[1-9][0-9]?$/.test(value)
-const dimension: AttributeRule = (value) => /^(?:0|[1-9][0-9]{0,3})$/.test(value) && Number(value) <= 4096
+const dimension: AttributeRule = (value) => /^(?:0|[1-9][0-9]{0,3})(?:px)?$/i.test(value) && parseInt(value, 10) <= 4096
 const number: AttributeRule = (value) => /^-?[0-9]{1,8}(?:\.[0-9]{1,8})?$/.test(value)
 
 // Require an explicit HTTPS URL, without browser-relative URLs, credentials,
@@ -70,8 +70,31 @@ const httpsLink: AttributeRule = (value) => {
   return !!url && (!url[1] || Number(url[1]) <= 65535)
 }
 
-// Raw HTML can't make a network request or read a file. SVG and arbitrary data
-// MIME types are also excluded. The image is always displayed in an img.
+// Only document-relative raster paths and embedded raster images can reach an img.
+const relativeImage: AttributeRule = (value) => {
+  try {
+    const path = decodeURIComponent(value)
+    return path.trim() === path && !/^[\/]|[\\:?#\x00-\x1f\x7f]/.test(path) && !path.split('/').includes('..')
+      && /\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?)$/i.test(path)
+  } catch {
+    return false
+  }
+}
+
+const imageStyle: AttributeRule = (value) => {
+  const declarations = value.trim().replace(/;$/, '').split(';')
+  return declarations.every((declaration) => {
+    const match = /^\s*(width|height|zoom)\s*:\s*(\d{1,4}(?:\.\d{1,4})?|\.\d{1,4})(px|%)?\s*$/i.exec(declaration)
+    if (!match) return false
+    const [, property, raw, unit] = match
+    const amount = Number(raw)
+    if (property.toLowerCase() === 'zoom') {
+      return unit === '%' ? amount >= 1 && amount <= 400 : !unit && amount >= 0.01 && amount <= 4
+    }
+    return unit === '%' ? amount <= 400 : unit ? amount <= 4096 : amount === 0
+  })
+}
+
 const embeddedImage: AttributeRule = (value) => {
   if (value.length > 4 * 1024 * 1024) return false
   const image = /^data:image\/(png|jpeg|gif|webp|avif);base64,([a-z0-9+/]+={0,2})$/i.exec(value)
@@ -115,7 +138,7 @@ const tagAttributes: Record<string, Record<string, AttributeRule>> = {
   colgroup: { span },
   data: { value: text },
   details: { open: boolean },
-  img: { alt: text, src: embeddedImage, height: dimension, width: dimension },
+  img: { alt: text, src: (value) => relativeImage(value) || embeddedImage(value), height: dimension, width: dimension, style: imageStyle },
   li: { value: boundedInteger },
   meter: { value: number, min: number, max: number, low: number, high: number, optimum: number },
   ol: { start: boundedInteger, reversed: boolean, type: (value) => /^[1aAiI]$/.test(value) },
@@ -193,6 +216,8 @@ export function sanitizeHtml(source: string): HtmlPreview {
         const rule = (rules ? own(rules, name) : undefined) ?? own(globalAttributes, name)
         if (namespace || !rule?.(value)) {
           issues.add(`<${tagName} ${name.slice(0, 40)}>`)
+        } else if (rule === dimension) {
+          properties[name] = value.replace(/px$/i, '')
         } else {
           properties[name] = rule === boolean ? true : value
         }

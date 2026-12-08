@@ -1,6 +1,6 @@
 [package]
 name = "md-light"
-version = "0.1.3"
+version = "0.1.4"
 description = "A lightweight Typora-style WYSIWYG Markdown editor"
 edition = "2021"
 license = "MIT"

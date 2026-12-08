@@ -24,6 +24,7 @@ case "$1" in
     staged=$3
     installed=$4
     installed_version=$5
+    mode=${6:-restart}
     stage_dir=${staged%/*}
     previous="$stage_dir/previous.app"
     lock="$installed.update-lock"
@@ -59,7 +60,7 @@ case "$1" in
     /bin/mv "$installed" "$previous"
     if /bin/mv "$staged" "$installed"; then
       register "$installed"
-      if /usr/bin/open -n "$installed"; then
+      if [[ $mode == deferred ]] || /usr/bin/open -n "$installed"; then
         /bin/rm -rf "$previous"
         /bin/rmdir "$stage_dir" || true
         exit 0
@@ -69,7 +70,7 @@ case "$1" in
     /bin/mv "$previous" "$installed"
     register "$installed"
     echo 'Could not launch the updated app. The previous version was restored.' >&2
-    /usr/bin/open -n "$installed" || true
+    if [[ $mode == restart ]]; then /usr/bin/open -n "$installed" || true; fi
     exit 1
     ;;
 esac

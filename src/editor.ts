@@ -39,6 +39,7 @@ import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
 import { code, configurePrism } from './extensions/code'
 import { htmlPreviews } from './extensions/html'
+import { imageDragging } from './extensions/image-drag'
 import { configureSerializer, frontMatterValue, markdownExtras } from './extensions/markdown'
 import { insertMathBlock, insertMathInline, math } from './extensions/math'
 import { foldAll, foldCurrent, folding, revealFoldAt, unfoldAll, unfoldCurrent } from './extensions/fold'
@@ -273,6 +274,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
   // Resolves relative image paths against the open file's directory.
   const imageView = $view(imageSchema.node, () => (initial) => {
     const dom = document.createElement('img')
+    dom.className = 'image-draggable'
     let current: PMNode = initial
     const render = (node: PMNode) => {
       const src = opts.resolveImage(node.attrs.src)
@@ -371,7 +373,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     .use(listToolbar)
     .use(math)
     .use(markdownExtras)
-    .use(htmlPreviews(opts.openLink))
+    .use(htmlPreviews(opts.openLink, opts.resolveImage))
     .use(code)
     .use(history)
     .use(clipboard)
@@ -386,6 +388,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     .use(placeholder)
     .use(findHighlights)
     .use(imageView)
+    .use(imageDragging)
     .use(interactions)
     .use(links.plugin)
     .use(slashMenu(opts.onCommand))

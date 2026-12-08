@@ -82,7 +82,7 @@ test('drops active, foreign-namespace and ignored document markup', () => {
   assert.ok(warnings.some((warning) => warning.includes('duplicate attribute')))
 })
 
-test('raw HTML images accept embedded raster data and never call the file resolver', () => {
+test('raw HTML images allow embedded and document-relative raster images', () => {
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5awAAAAASUVORK5CYII='
   const { tags, warnings, resolved } = render([
     `<img src="${png}" alt="embedded" width="100">`, '',
@@ -92,7 +92,46 @@ test('raw HTML images accept embedded raster data and never call the file resolv
     '<img src="data:image/png;base64,YQ==" alt="wrong signature">', '',
     '![Markdown image](ordinary.png)',
   ].join('\n'))
-  assert.deepEqual(resolved, ['ordinary.png'])
-  assert.deepEqual(tags('img').map((image) => image.attrs.find(({ name }) => name === 'src').value), [png, 'cid:fixture'])
-  assert.equal(warnings.filter((warning) => warning.includes('<img src>')).length, 4)
+  assert.deepEqual(resolved, ['local.png', 'ordinary.png'])
+  assert.deepEqual(tags('img').map((image) => image.attrs.find(({ name }) => name === 'src').value), [png, 'cid:fixture', 'cid:fixture'])
+  assert.equal(warnings.filter((warning) => warning.includes('<img src>')).length, 3)
+})
+
+test('recovers standalone image tags with extra whitespace and preserves image zoom', () => {
+  for (const tag of ['<img', '< img']) {
+    const source = `${tag} src="assets/photo.png" alt="Photo"\n\n  style="zoom: 50%;" />`
+    const { tags, warnings, resolved } = render(`Before\n\n${source}\n\nAfter\n\n\`\`\`html\n${source}\n\`\`\``)
+    assert.deepEqual(resolved, ['assets/photo.png'])
+    assert.deepEqual(warnings, [])
+    assert.equal(tags('img').length, 1)
+    assert.equal(tags('img')[0].attrs.find(({ name }) => name === 'style').value, 'zoom: 50%;')
+    assert.equal(tags('code').length, 1)
+  }
+})
+
+test('preserves image dimensions in Typora HTML and resolves escaped relative paths', () => {
+  const path = './assets/Skizze%20mit%20Leerzeichen.png'
+  const { tags, warnings, resolved } = render([
+    `<img src="${path}" width="200px" height="100" />`,
+    `<img src="${path}" style="width: 80px; height: 40px;" />`,
+  ].join('\n\n'))
+  assert.deepEqual(resolved, [path, path])
+  assert.deepEqual(warnings, [])
+  const attr = (index, name) => tags('img')[index].attrs.find((entry) => entry.name === name).value
+  assert.equal(attr(0, 'width'), '200')
+  assert.equal(attr(0, 'height'), '100')
+  assert.equal(attr(1, 'style'), 'width: 80px; height: 40px;')
+})
+
+test('raw image paths cannot escape the document directory or request remote resources', () => {
+  const { tags, warnings, resolved } = render([
+    ...['../private.png', '%2e%2e/private.png', '/absolute.png', ' //example.com/remote.png', 'file:///local.png', 'assets/vector.svg'].map(
+      (src) => `<img src="${src}" alt="Blocked">`,
+    ),
+    '<img src="assets/photo.png" style="zoom: 50%; background: url(https://example.com/p.png)">',
+  ].join('\n\n'))
+  assert.deepEqual(resolved, ['assets/photo.png'])
+  assert.equal(tags('img').length, 1)
+  assert.ok(!tags('img')[0].attrs.some(({ name }) => name === 'style'))
+  assert.ok(warnings.some((warning) => warning.includes('<img style>')))
 })

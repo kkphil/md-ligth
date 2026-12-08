@@ -30,6 +30,7 @@ export interface Settings extends LectureSettings {
   documentOpen: 'current' | 'window' | 'tab'
   defaultMode: 'rich' | 'source'
   spellcheck: boolean
+  autoUpdate: boolean
   autoSave: boolean
   autoSaveDelay: number
   cleanPdfPaste: boolean
@@ -52,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   documentOpen: 'current',
   defaultMode: 'rich',
   spellcheck: false,
+  autoUpdate: true,
   autoSave: false,
   autoSaveDelay: 1500,
   cleanPdfPaste: true,
@@ -78,6 +80,7 @@ function withDefaults(raw: unknown): Settings {
   if (![1000, 1500, 3000, 5000, 10000].includes(merged.autoSaveDelay)) merged.autoSaveDelay = DEFAULT_SETTINGS.autoSaveDelay
   if (typeof merged.restoreSession !== 'boolean') merged.restoreSession = true
   if (typeof merged.cleanPdfPaste !== 'boolean') merged.cleanPdfPaste = true
+  if (typeof merged.autoUpdate !== 'boolean') merged.autoUpdate = DEFAULT_SETTINGS.autoUpdate
   try { lectureNaming(merged, 'Course') } catch {
     merged.lectureTemplate = DEFAULT_LECTURE_TEMPLATE
     merged.lectureRegex = ''

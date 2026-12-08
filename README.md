@@ -77,12 +77,15 @@ Ab dann öffnet ein Doppelklick auf jede Markdown-Datei md-light.
 
 ### Aktualisieren
 
-Auf dem Mac lädt **Settings → Updates → Check for Updates** die Informationen
-zum neuesten GitHub-Release. **Download Update** lädt das fertige App-Paket und
-prüft seine SHA-256-Prüfsumme. **Restart and Install** fragt bei ungespeicherten
-Änderungen nach und startet md-light nach dem Austausch neu. Das funktioniert ab
-Version **0.1.2** auch für Apps, die per DMG in einen beschreibbaren
-Programme-Ordner installiert wurden.
+Auf dem Mac sucht md-light beim Start nach Updates, lädt sie im Hintergrund
+und prüft ihre SHA-256-Prüfsumme. Du kannst bis zum Beenden mit **⌘Q**
+weiterschreiben. Sobald das Update vorbereitet ist, wird es beim Beenden
+installiert und ist beim nächsten Start verfügbar. Unter **Settings → Updates**
+kannst du **Automatically install updates on quit** ausschalten.
+
+Mit **Check for Updates**, **Download Update** und **Restart and Install**
+kannst du ein Update auch manuell installieren. Dafür muss md-light in einem
+beschreibbaren Programme-Ordner installiert sein.
 
 Wer Version **0.1.1 oder älter** nutzt, installiert einmalig die aktuelle DMG
 über die bestehende App. Danach stehen weitere GitHub-Releases in der App zur
@@ -179,8 +182,10 @@ rückgängig.
 wie `<sup>`, Tabellen, `<details>` und Dropdowns mit `<select>` und `<option>`.
 Eine kleine Warnung am Inhalt nennt herausgefilterte Tags und Attribute. Im
 Quelltext-Modus kannst du das ursprüngliche HTML bearbeiten. HTML-Links
-unterstützen HTTPS, HTML-Bilder eingebettete Rasterdaten. Für Bilddateien gibt
-es die Markdown-Bildsyntax. Eingezäunte HTML-Codeblöcke bleiben Codebeispiele.
+unterstützen HTTPS. HTML-Bilder können eingebettete Rasterdaten oder relative
+Pfade wie `assets/bild.png` verwenden. Größenangaben in `width` und `height`
+sowie `style="zoom: 50%;"` werden unterstützt. Eingezäunte HTML-Codeblöcke bleiben
+Codebeispiele.
 
 ---
 
@@ -343,6 +348,9 @@ legst du in den Einstellungen unter **When Insert…** fest, wie in Typora:
 | Copy image to `./${filename}.assets` | in einen Ordner pro Dokument |
 | **Copy image to custom folder** (Standard: `./_assets`) | eigener Ordner: relativ mit `./` oder `../`, oder absolut. `${filename}` steht für den Dateinamen. |
 
+Ziehe ein Bild im formatierten Editor an eine andere Stelle, um es zu
+verschieben. Die blaue Markierung zeigt, wo das Bild landet.
+
 Zusätzlich:
 
 - **Apply above rules to local images:** auch Bilder kopieren, die schon auf dem Mac liegen.
@@ -375,6 +383,7 @@ Finder“ die Datei.
 | Zeichen-Kürzel | Tabelle „Type → Replace with“: Einträge hinzufügen, ändern, löschen, *Restore Defaults* |
 | Bilder | Regeln für eingefügte Bilder (siehe [Bilder](#bilder)) |
 | Vorlesungen | Dateinamensvorlage mit `{YYYY}`, `{YY}`, `{MM}`, `{DD}` und `{course}`, optionaler Regex für vorhandene Notizen |
+| Updates (macOS) | Automatische Installation beim Beenden (standardmäßig aktiv), manuell suchen, laden und installieren |
 
 ---
 

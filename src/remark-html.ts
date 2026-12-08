@@ -11,6 +11,7 @@ type MarkdownNode = {
   type: string
   value?: string
   children?: MarkdownNode[]
+  position?: Root['position']
 }
 
 export type MarkdownHtml = MarkdownNode & {
@@ -19,6 +20,7 @@ export type MarkdownHtml = MarkdownNode & {
 }
 
 const blockParents = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
+const standaloneImage = /^<[ \t]*img(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/i
 const handlers: Record<string, Handler> = {
   highlight: (state, node) => ({
     type: 'element', tagName: 'mark', properties: {}, children: state.all(node),
@@ -58,8 +60,9 @@ function htmlPairs(children: MarkdownNode[], inline: boolean) {
 }
 
 export function remarkHtml() {
-  return (tree: Root) => {
+  return (tree: Root, file: { toString(): string }) => {
     const root: MarkdownNode = tree
+    const markdown = file.toString()
     const definitions: RootContent[] = []
     const collect = (node: MarkdownNode) => {
       if (node.type === 'definition') definitions.push(node as RootContent)
@@ -93,7 +96,30 @@ export function remarkHtml() {
       const pairs = htmlPairs(children, inline)
       const result: MarkdownNode[] = []
       for (let index = 0; index < children.length; index++) {
-        const node = children[index]
+        const node: MarkdownNode = children[index]
+        // A blank line splits a raw img tag into Markdown blocks. Recover the
+        // complete tag from its source range before passing it to the HTML parser.
+        const start = node.position?.start.offset
+        if (!inline && start !== undefined && markdown[start] === '<' && (node.type === 'html' || node.type === 'paragraph')) {
+          const image = standaloneImage.exec(markdown.slice(start))?.[0]
+          if (image) {
+            const end = start + image.length
+            let last = index
+            while (last + 1 < children.length && (children[last].position?.end.offset ?? end) < end) last++
+            const blockEnd = children[last].position?.end.offset ?? 0
+            if (blockEnd >= end && !markdown.slice(end, blockEnd).trim()) {
+              const normalized = image.replace(/^<[ \t]+/, '<')
+              const recovered: MarkdownHtml = {
+                type: htmlBlock,
+                original: [{ type: 'html', value: image }],
+                preview: sanitizeHtml(normalized),
+              }
+              result.push(recovered)
+              index = last
+              continue
+            }
+          }
+        }
         if (node.type === 'html') {
           const end = pairs.get(index) ?? index
           result.push(make(children.slice(index, end + 1), inline))

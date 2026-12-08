@@ -24,6 +24,7 @@ pub struct Updates(Mutex<UpdateState>);
 #[derive(Default)]
 struct UpdateState {
     checked: bool,
+    checking: bool,
     latest: Option<ReleaseUpdate>,
     downloading: bool,
     staged: Option<StagedUpdate>,
@@ -63,6 +64,7 @@ pub struct UpdateStatus {
     version: String,
     installed_revision: Option<&'static str>,
     checked: bool,
+    checking: bool,
     latest_version: Option<String>,
     ready_version: Option<String>,
     downloading: bool,
@@ -74,6 +76,7 @@ impl UpdateState {
             version: app.package_info().version.to_string(),
             installed_revision: BUILD,
             checked: self.checked,
+            checking: self.checking,
             latest_version: self
                 .latest
                 .as_ref()
@@ -249,12 +252,22 @@ pub fn update_status(app: AppHandle, updates: State<Updates>) -> UpdateStatus {
 
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<UpdateStatus, String> {
+    let updates = app.state::<Updates>();
+    {
+        let mut state = updates.0.lock().unwrap();
+        if state.checking || state.downloading || state.restart {
+            return Ok(state.status(&app));
+        }
+        state.checking = true;
+    }
     let version = app.package_info().version.clone();
     let latest = tauri::async_runtime::spawn_blocking(move || latest_update(&version))
         .await
-        .map_err(err)??;
-    let updates = app.state::<Updates>();
+        .map_err(err)
+        .and_then(|result| result);
     let mut state = updates.0.lock().unwrap();
+    state.checking = false;
+    let latest = latest?;
     if !state.downloading && !state.restart {
         if state.staged.as_ref().is_some_and(|staged| {
             latest
@@ -267,6 +280,29 @@ pub async fn check_update(app: AppHandle) -> Result<UpdateStatus, String> {
         state.latest = latest;
     }
     Ok(state.status(&app))
+}
+
+fn automatic_updates_enabled(app: &AppHandle) -> bool {
+    crate::load_settings(app.clone())
+        .get("autoUpdate")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+}
+
+#[cfg(target_os = "macos")]
+pub fn start_automatic_updates(app: &AppHandle) {
+    if !automatic_updates_enabled(app) || installed_bundle().is_err() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Ok(status) = check_update(app.clone()).await {
+            if status.latest_version.is_some() && automatic_updates_enabled(&app) {
+                let _ = prepare_update(app.clone()).await;
+            }
+        }
+        let _ = app.emit("update-status-changed", ());
+    });
 }
 
 #[tauri::command]
@@ -322,13 +358,29 @@ pub fn cancel_restart(app: &AppHandle) {
 pub fn install_on_exit(app: &AppHandle) -> Result<(), String> {
     let updates = app.state::<Updates>();
     let mut state = updates.0.lock().unwrap();
-    if !state.restart {
+    let restart = state.restart;
+    let Some(update) = state.staged.as_ref() else {
+        return if restart {
+            Err("The downloaded update is missing.".into())
+        } else {
+            Ok(())
+        };
+    };
+    if !restart && !automatic_updates_enabled(app) {
         return Ok(());
     }
-    let update = state
-        .staged
-        .as_ref()
-        .ok_or("The downloaded update is missing.")?;
+    if let Err(error) = spawn_installer(app, update, restart) {
+        if restart {
+            return Err(error);
+        }
+        eprintln!("Could not install the staged md-light update: {error}");
+        return Ok(());
+    }
+    let _ = state.staged.take().unwrap().stage.keep();
+    Ok(())
+}
+
+fn spawn_installer(app: &AppHandle, update: &StagedUpdate, restart: bool) -> Result<(), String> {
     let log_path = app.path().app_log_dir().map_err(err)?.join("update.log");
     if let Some(parent) = log_path.parent() {
         std::fs::create_dir_all(parent).map_err(err)?;
@@ -345,12 +397,12 @@ pub fn install_on_exit(app: &AppHandle) -> Result<(), String> {
         .arg(update.stage.path().join("md-light.app"))
         .arg(&update.installed)
         .arg(app.package_info().version.to_string())
+        .arg(if restart { "restart" } else { "deferred" })
         .stdin(Stdio::null())
         .stdout(log.try_clone().map_err(err)?)
         .stderr(log)
         .spawn()
         .map_err(err)?;
-    let _ = state.staged.take().unwrap().stage.keep();
     Ok(())
 }
 
