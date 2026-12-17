@@ -6,11 +6,15 @@
 import { dirname, stem } from './paths'
 import { type DirEntry, folderName, todaysLecture, workspace } from './workspace'
 import { lectureNaming, type LectureSettings } from './lectures'
+import { applyPathColor, type PathColor } from './path-colors'
 
 export interface Heading { level: number; text: string; pos: number }
 
 export interface SidebarHooks {
   currentPath(): string | null
+  fileColor(path: string): PathColor | null
+  folderColor(path: string): PathColor | null
+  onChooseFolderColor(path: string, anchor: HTMLButtonElement): void
   open(path: string): void
   trash?(path: string): Promise<void>
   lectureSettings(): LectureSettings
@@ -148,8 +152,11 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     const open = expanded.has(dir)
     const current = hooks.currentPath()
     const head = row(depth, `sb-folder${open ? ' open' : ''}${top ? ' top' : ''}`,
-      `<span class="sb-chevron">${icons.chevron}</span><span class="sb-icon">${icons.folder}</span><span class="sb-name"></span>
+      `<span class="sb-chevron">${icons.chevron}</span><button type="button" class="sb-icon sb-folder-color" data-act="color" aria-label="Folder color" aria-controls="color-picker" aria-expanded="false" title="Folder color">${icons.folder}</button><span class="sb-name"></span>
        <span class="sb-actions"><button type="button" data-act="today" title="Today’s lecture">${icons.today}</button><button type="button" data-act="new" title="New file in this folder">+</button>${top ? '<button type="button" data-act="remove" title="Remove from sidebar (the folder stays on disk)">×</button>' : ''}</span>`)
+    head.dataset.colorFolder = dir
+    const colorButton = head.querySelector<HTMLButtonElement>('.sb-folder-color')!
+    colorButton.setAttribute('aria-label', `Color for folder ${folderName(dir)}`)
     try {
       const { filename } = lectureNaming(hooks.lectureSettings(), folderName(dir))
       head.querySelector<HTMLButtonElement>('[data-act=today]')!.title = `Today’s lecture (${filename})`
@@ -158,6 +165,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     head.title = dir
     head.addEventListener('click', async (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act
+      if (act === 'color') return hooks.onChooseFolderColor(dir, colorButton)
       if (act === 'new') return startCreate(dir)
       if (act === 'today') return openToday(dir)
       if (act === 'remove') {
@@ -211,6 +219,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
         continue
       }
       const r = row(depth + 1, `sb-file${entry.path === current ? ' current' : ''}`, `<span class="sb-icon">${icons.file}</span><span class="sb-name"></span>`)
+      r.dataset.colorFile = entry.path
       r.querySelector('.sb-name')!.textContent = stem(entry.name)
       r.title = entry.path
       r.addEventListener('click', () => hooks.open(entry.path))
@@ -248,6 +257,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
       const r = row(0, `sb-file sb-recent${path === current ? ' current' : ''}`,
         `<span class="sb-icon">${icons.file}</span><span class="sb-name"></span><span class="sb-where"></span>
          <span class="sb-actions"><button type="button" data-act="forget" title="Remove from Recent">×</button></span>`)
+      r.dataset.colorFile = path
       r.querySelector('.sb-name')!.textContent = stem(path)
       r.querySelector('.sb-where')!.textContent = folderName(dirname(path))
       r.title = path
@@ -264,6 +274,11 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     return [section('Recent'), ...rows]
   }
 
+  function refreshColors() {
+    tree.querySelectorAll<HTMLElement>('[data-color-folder]').forEach((row) => applyPathColor(row, hooks.folderColor(row.dataset.colorFolder!)))
+    tree.querySelectorAll<HTMLElement>('[data-color-file]').forEach((row) => applyPathColor(row, hooks.fileColor(row.dataset.colorFile!)))
+  }
+
   function render() {
     const folderRows = folders.length
       ? folders.flatMap((dir) => renderDir(dir, 0, true))
@@ -273,6 +288,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
       section('Folders', { label: '+', title: 'Open Folder… (⇧⌘O)', run: () => void openFolder() }),
       ...folderRows,
     )
+    refreshColors()
   }
 
   /** Pins a folder to the sidebar (kept across restarts). */
@@ -407,6 +423,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     toggle,
     show,
     refresh,
+    refreshColors,
     reveal,
     openFolder,
     openToday,

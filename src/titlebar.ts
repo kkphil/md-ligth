@@ -4,6 +4,7 @@
  * right the word count, source mode, outline and sidebar buttons.
  */
 import { basename, dirname, extname, join, stem } from './paths'
+import { applyPathColor, type PathColor } from './path-colors'
 import { isMac } from './platform'
 import { folderName, workspace } from './workspace'
 
@@ -11,6 +12,8 @@ export interface Stats { words: number; characters: number; charactersNoSpaces: 
 
 export interface TitlebarHooks {
   docPath(): string | null
+  color(): PathColor | null
+  onChooseColor(anchor: HTMLButtonElement): void
   isDirty(): boolean
   /** Renames/moves the open file to `path`, or saves an untitled document there. */
   commit(path: string): Promise<boolean>
@@ -55,9 +58,12 @@ export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
 
   bar.innerHTML = `
     <div class="tb-side tb-left" data-tauri-drag-region></div>
-    <button type="button" class="tb-title" title="Rename, move or save">
-      <span class="tb-doc-icon">${icons.doc}</span><span class="tb-name"></span><span class="tb-edited">— Edited</span>${icons.chevron}
-    </button>
+    <div class="tb-document">
+      <button type="button" class="tb-doc-icon" aria-label="File color" aria-controls="color-picker" aria-expanded="false" title="File color">${icons.doc}</button>
+      <button type="button" class="tb-title" title="Rename, move or save">
+        <span class="tb-name"></span><span class="tb-edited">— Edited</span>${icons.chevron}
+      </button>
+    </div>
     <div class="tb-side tb-right" data-tauri-drag-region>
       <button type="button" class="tb-btn tb-stats" title="Document statistics"><span></span>${icons.updown}</button>
       <button type="button" class="tb-btn tb-source" title="Source code mode (⌘/)">${icons.code}</button>
@@ -68,6 +74,7 @@ export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
 
   const q = <T extends HTMLElement>(sel: string) => bar.querySelector(sel) as T
   const titleBtn = q<HTMLButtonElement>('.tb-title')
+  const colorBtn = q<HTMLButtonElement>('.tb-doc-icon')
   const nameEl = q<HTMLSpanElement>('.tb-name')
   const statsBtn = q<HTMLButtonElement>('.tb-stats')
 
@@ -194,15 +201,19 @@ export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
   }
 
   titleBtn.addEventListener('click', () => void showDocPopover())
+  colorBtn.addEventListener('click', () => hooks.onChooseColor(colorBtn))
   statsBtn.addEventListener('click', showStatsMenu)
   q('.tb-source').addEventListener('click', hooks.onToggleSource)
   q('.tb-outline').addEventListener('click', hooks.onOutline)
   q('.tb-sidebar').addEventListener('click', hooks.onToggleSidebar)
 
+  const refreshColor = () => applyPathColor(bar, hooks.color())
+
   function refresh() {
     const path = hooks.docPath()
     nameEl.textContent = path ? stem(basename(path)) : 'Untitled'
     titleBtn.title = path ?? 'Untitled — click to save'
+    refreshColor()
     bar.classList.toggle('dirty', hooks.isDirty())
     statsBtn.querySelector('span')!.textContent = statText(hooks.stats(), statKey)
     q('.tb-source').classList.toggle('active', hooks.sourceMode())
@@ -211,5 +222,5 @@ export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
     q('.tb-sidebar').classList.toggle('active', tab === 'files')
   }
 
-  return { refresh, showDocPopover }
+  return { refresh, refreshColor, showDocPopover }
 }

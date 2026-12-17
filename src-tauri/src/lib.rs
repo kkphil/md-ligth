@@ -14,6 +14,7 @@ use tauri::{
 };
 use tauri_plugin_dialog::DialogExt;
 
+mod path_colors;
 mod updates;
 
 /// Shared between all editor windows.
@@ -1199,6 +1200,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .manage(path_colors::ColorStore::default())
         .manage(updates::Updates::default())
         .menu(build_menu)
         .on_menu_event(handle_menu)
@@ -1226,6 +1228,9 @@ pub fn run() {
             app_image_dir,
             load_settings,
             save_settings,
+            path_colors::load_path_colors,
+            path_colors::set_path_color,
+            path_colors::move_file_color,
             list_dir,
             quick_open_files,
             create_file,

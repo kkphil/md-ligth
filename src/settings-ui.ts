@@ -57,6 +57,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
 
       <section data-panel="appearance" hidden>
         <h3>Appearance</h3>
+        <label class="check"><input type="checkbox" name="inheritFolderColors"> Use folder colors for documents</label>
         <label class="row"><span>Theme</span>
           <select name="theme">
             <option value="system">Match system</option>
@@ -226,6 +227,7 @@ export function createSettingsDialog(getSettings: () => Settings, onChange: (s: 
   const read = (): Settings => ({
     ...getSettings(),
     theme: field<HTMLSelectElement>('theme').value as Settings['theme'],
+    inheritFolderColors: field<HTMLInputElement>('inheritFolderColors').checked,
     fontSize: Number(field<HTMLInputElement>('fontSize').value),
     lineSpacing: Number(field<HTMLInputElement>('lineSpacing').value),
     lineWidth: field<HTMLSelectElement>('lineWidth').value as Settings['lineWidth'],

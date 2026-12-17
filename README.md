@@ -293,6 +293,13 @@ Im PDF-Export ist immer alles ausgeklappt.
 - **Dateilinks:** **⌘-Klick** öffnet ein Ziel wie `[Übung 3](./uebung-3.pdf)` in
   der Standard-App des Dateityps. Relative Pfade beziehen sich auf den Ordner
   des Dokuments. Absolute Pfade und lokale `file://`-URLs funktionieren ebenfalls.
+- **Fensterfarben:** Das Dateisymbol neben dem Namen öffnet eine Palette mit acht
+  Farben für die Titelleiste. Die Farbe bleibt beim erneuten Öffnen erhalten.
+  Über das Ordnersymbol in der Seitenleiste lässt sich eine Farbe an alle darin
+  liegenden Dokumente vererben. Eine eigene Dateifarbe hat Vorrang, bei mehreren
+  gefärbten Ordnern gilt der nächste übergeordnete Ordner. In den Einstellungen
+  unter **Appearance → Use folder colors for documents** lässt sich die
+  Vererbung ein- und ausschalten.
 - **Löschen:** Ein Rechtsklick auf eine Datei in der Seitenleiste öffnet
   **Move to Trash…**. Nach der Bestätigung liegt die Datei im macOS-Papierkorb.
   Ungespeicherte Änderungen bleiben als unbenanntes Dokument geöffnet.

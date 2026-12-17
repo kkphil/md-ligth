@@ -23,6 +23,7 @@ export const DEFAULT_REPLACEMENTS: Replacement[] = [
 
 export interface Settings extends LectureSettings {
   theme: 'system' | 'light' | 'dark'
+  inheritFolderColors: boolean
   fontSize: number
   lineSpacing: number
   lineWidth: 'narrow' | 'normal' | 'wide' | 'full'
@@ -46,6 +47,7 @@ export interface Settings extends LectureSettings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
+  inheritFolderColors: true,
   fontSize: 16,
   lineSpacing: 1.7,
   lineWidth: 'normal',
@@ -81,6 +83,7 @@ function withDefaults(raw: unknown): Settings {
   if (typeof merged.restoreSession !== 'boolean') merged.restoreSession = true
   if (typeof merged.cleanPdfPaste !== 'boolean') merged.cleanPdfPaste = true
   if (typeof merged.autoUpdate !== 'boolean') merged.autoUpdate = DEFAULT_SETTINGS.autoUpdate
+  if (typeof merged.inheritFolderColors !== 'boolean') merged.inheritFolderColors = DEFAULT_SETTINGS.inheritFolderColors
   try { lectureNaming(merged, 'Course') } catch {
     merged.lectureTemplate = DEFAULT_LECTURE_TEMPLATE
     merged.lectureRegex = ''

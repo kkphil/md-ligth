@@ -12,6 +12,7 @@ import { cleanedClipboardProse, readClipboardTable } from './clipboard'
 import { setReplacements } from './extensions/markdown'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
 import { fileName, isMac, platform, type DiskChange, type FileSnapshot } from './platform'
+import { createColorPicker, createPathColors, type PathColor } from './path-colors'
 import { applyAppearance, loadSettings, onSettingsChanged, saveSettings, type Settings } from './settings'
 import { createSettingsDialog } from './settings-ui'
 import { createSidebar, type Heading } from './sidebar'
@@ -40,6 +41,7 @@ const scroller = $<HTMLElement>('scroller')
 // ---------------------------------------------------------------------------
 
 let filePath: string | null = null
+let untitledColor: PathColor | null = null
 let mode: 'rich' | 'source' = 'rich'
 // While in source mode, the text and dirtiness at the moment we switched (or last saved).
 let sourceBaseline = ''
@@ -66,6 +68,7 @@ const editor = await createEditor(editorEl, {
 
 function applySettings(next: Settings) {
   const lectureChanged = next.lectureTemplate !== settings.lectureTemplate || next.lectureRegex !== settings.lectureRegex
+  const inheritanceChanged = next.inheritFolderColors !== settings.inheritFolderColors
   settings = next
   applyAppearance(settings)
   setReplacements(settings.replacements)
@@ -73,6 +76,10 @@ function applySettings(next: Settings) {
   sourceEl.spellcheck = settings.spellcheck
   settingsDialog.refresh()
   if (lectureChanged) void sidebar.refresh().catch(console.error)
+  if (inheritanceChanged) {
+    titlebar.refreshColor()
+    sidebar.refreshColors()
+  }
   scheduleRefresh()
 }
 const settingsDialog = createSettingsDialog(() => settings, (next) => {
@@ -142,8 +149,25 @@ function noteFile(path: string) {
   void workspace.add('files', path).then(() => sidebar.reveal(path))
 }
 
+const colorPicker = createColorPicker()
+const pathColors = createPathColors(() => {
+  titlebar.refreshColor()
+  sidebar.refreshColors()
+})
+const inheritedColor = (path: string) => settings.inheritFolderColors ? pathColors.inherited(path) : null
+const documentColor = (path: string) => pathColors.file(path) ?? inheritedColor(path)
+
 const titlebar = createTitlebar($('titlebar'), {
   docPath: () => filePath,
+  color: () => filePath ? documentColor(filePath) : untitledColor,
+  onChooseColor(anchor) {
+    const path = filePath
+    colorPicker.open(anchor, 'file', path ? pathColors.file(path) : untitledColor, path ? inheritedColor(path) : null, (color) => {
+      if (path) return pathColors.set('file', path, color)
+      untitledColor = color
+      titlebar.refreshColor()
+    })
+  },
   isDirty,
   commit: (path) => (filePath ? moveTo(path) : saveNewAt(path)),
   stats,
@@ -156,6 +180,11 @@ const titlebar = createTitlebar($('titlebar'), {
 
 const sidebar = createSidebar($('sidebar'), {
   currentPath: () => filePath,
+  fileColor: documentColor,
+  folderColor: pathColors.folder,
+  onChooseFolderColor(path, anchor) {
+    colorPicker.open(anchor, 'folder', pathColors.folder(path), null, (color) => pathColors.set('folder', path, color))
+  },
   open: openFromList,
   trash: isMac ? trashFromSidebar : undefined,
   lectureSettings: () => settings,
@@ -324,6 +353,10 @@ function setMode(next: 'rich' | 'source') {
 function load(path: string, snapshot: FileSnapshot, opened = true) {
   const { content } = snapshot
   const top = opened ? 0 : scroller.scrollTop
+  if (opened) {
+    colorPicker.close()
+    untitledColor = null
+  }
   filePath = path
   diskSnapshot = snapshot
   externalChange = null
@@ -394,6 +427,7 @@ function onFilesTrashed(paths: string[]) {
     if (!filePath || !paths.includes(filePath)) return
     const dirty = isDirty()
     const name = fileName(filePath)
+    colorPicker.close()
     filePath = null
     diskSnapshot = externalChange = null
     if (dirty) {
@@ -416,7 +450,9 @@ async function moveTo(path: string): Promise<boolean> {
   try {
     const oldPath = filePath
     await workspace.rename(oldPath, path)
+    colorPicker.close()
     filePath = path
+    await pathColors.moveFile(oldPath, path).catch(() => toast('File moved, but its color could not be moved.'))
     await invoke('record_document', { path })
     scheduleSessionView()
     await workspace.renameRecent(oldPath, path)
@@ -544,6 +580,12 @@ async function writeTo(path: string, create = path !== filePath, copyOf: string 
     if (path !== filePath) await invoke('record_document', { path })
     if (filePath !== originalPath) return false
     filePath = path
+    if (!originalPath) {
+      colorPicker.close()
+      const color = untitledColor
+      untitledColor = null
+      if (color) await pathColors.set('file', path, color).catch(() => toast('File saved, but its color could not be saved.'))
+    }
     diskSnapshot = { content: md, revision }
     externalChange = null
     if (currentMarkdown() === edited) markClean()
@@ -780,6 +822,7 @@ scroller.addEventListener('mousedown', (e) => {
 }, { capture: true })
 
 const win = getCurrentWebviewWindow()
+await pathColors.load().catch(() => toast('Could not load file and folder colors.'))
 await win.listen<string>('update-failed', (e) => toast(`Update could not be installed: ${e.payload}`))
 await win.listen<string[]>('files-trashed', (e) => onFilesTrashed(e.payload))
 const initialFile = window.__MDL_INITIAL_FILE__
