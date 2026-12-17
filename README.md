@@ -174,8 +174,8 @@ rückgängig.
   daneben steht, damit er nie neben gerenderter Mathematik „hängt“.
 - Aus Formel- und Codeblöcken kommst du mit **zweimal Enter** am Ende,
   mit **⌘↩** oder mit **↓** in der letzten Zeile heraus.
-- ⌘-Klick öffnet einen Weblink, ein Klick öffnet eine lokale Markdown-Datei,
-  und ⌘K bearbeitet den Link.
+- **⌘-Klick** öffnet Web- und Dateilinks. Ein normaler Klick lässt die aktuelle
+  Ansicht geöffnet. **⌘K** bearbeitet den Link.
 - **⌘/** schaltet jederzeit in den Markdown-Quelltext und zurück.
 
 **HTML in Markdown:** Der Editor und Quick Look zeigen statische HTML-Elemente
@@ -290,9 +290,9 @@ Im PDF-Export ist immer alles ausgeklappt.
 
 - **Öffnen:** per Doppelklick im Finder, „Öffnen mit“, ⌘O, Ziehen auf das
   Dock-Icon oder ins Fenster, oder über die Seitenleiste.
-- **Lokale Markdown-Links:** `[Übung 3](./uebung-3.md)` öffnet beim Anklicken
-  die verlinkte Datei in md-light. Relative Pfade beziehen sich auf den Ordner
-  des Dokuments.
+- **Dateilinks:** **⌘-Klick** öffnet ein Ziel wie `[Übung 3](./uebung-3.pdf)` in
+  der Standard-App des Dateityps. Relative Pfade beziehen sich auf den Ordner
+  des Dokuments. Absolute Pfade und lokale `file://`-URLs funktionieren ebenfalls.
 - **Löschen:** Ein Rechtsklick auf eine Datei in der Seitenleiste öffnet
   **Move to Trash…**. Nach der Bestätigung liegt die Datei im macOS-Papierkorb.
   Ungespeicherte Änderungen bleiben als unbenanntes Dokument geöffnet.

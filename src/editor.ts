@@ -65,9 +65,8 @@ export interface EditorOptions {
   onChange: () => void
   /** Maps a Markdown image `src` to something the webview can load. */
   resolveImage: (src: string) => string
-  /** Opens a link the user ⌘/Ctrl-clicked. */
+  /** Opens a link the user explicitly followed. */
   openLink: (href: string) => void
-  openLocalLink: (href: string) => boolean
   cleanPdfPaste?: () => boolean
   /** A command picked from the `/` menu. */
   onCommand: (id: string) => void
@@ -295,7 +294,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     }
   })
 
-  // Local links open on click; external links use ⌘/Ctrl-click.
+  // A plain click edits a link; ⌘/Ctrl-click follows it.
   const interactions = $prose(() => new Plugin({
     key: new PluginKey('mdl-interactions'),
     props: {
@@ -318,15 +317,15 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
           pastePlainText(view, cleaned)
           return true
         },
-        click: (_view, event) => {
-          if (event.button !== 0 || event.shiftKey || event.altKey || !window.getSelection()?.isCollapsed) return false
-          const href = (event.target as HTMLElement | null)?.closest('a')?.getAttribute('href')
-          if (!href) return false
-          if (!opts.openLocalLink(href)) {
-            if (!(event.metaKey || event.ctrlKey)) return false
-            opts.openLink(href)
-          }
+        click: (view, event) => {
+          const anchor = (event.target as Element | null)?.closest?.('a')
+          if (!anchor || event.button !== 0) return false
+          const pos = view.posAtDOM(anchor, 0)
+          const mark = view.state.doc.resolve(pos).nodeAfter?.marks.find((mark) => mark.type === view.state.schema.marks.link)
+          if (!mark) return false
+          // Milkdown strips file: and drive-letter paths from DOM hrefs.
           event.preventDefault()
+          if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) opts.openLink(mark.attrs.href)
           return true
         },
       },
@@ -347,7 +346,7 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     },
   }))
 
-  const links = linkEditor((href) => { if (!opts.openLocalLink(href)) opts.openLink(href) })
+  const links = linkEditor(opts.openLink)
 
   const editor = await Editor.make()
     .config((ctx) => {

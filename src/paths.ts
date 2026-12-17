@@ -35,22 +35,23 @@ export const join = (...parts: string[]) => normalize(parts.filter(Boolean).join
 /** Absolute `base`-relative resolution: `resolve('/a/b', '../c')` → `/a/c`. */
 export const resolve = (base: string, p: string) => (isAbsolute(p) ? normalize(p) : join(base, p))
 
-/** Decodes a local Markdown link while leaving network URLs to the normal link handler. */
-export function markdownLinkPath(href: string): string | null {
+/** Decodes a local link destination of any file type. */
+export function localLinkPath(href: string): string | null {
   let path = href.trim().split(/[?#]/, 1)[0]
   try {
     if (/^file:/i.test(path)) {
+      if (!/^file:\//i.test(path)) return null
       const url = new URL(path)
       if (url.hostname && url.hostname !== 'localhost') return null
       path = url.pathname.replace(/^\/(?=[a-z]:\/)/i, '')
-    } else if (path.startsWith('//') || (!isAbsolute(path) && /^[a-z][a-z\d+.-]*:/i.test(path))) {
+    } else if (/^[\\/]{2}/.test(path) || (!isAbsolute(path) && /^[a-z][a-z\d+.-]*:/i.test(path))) {
       return null
     }
     path = decodeURIComponent(path)
   } catch {
     return null
   }
-  return /\.(md|markdown|mdown|mkd|txt)$/i.test(path) ? path : null
+  return path && !/^[\\/]{2}|[\x00-\x1f\x7f]/.test(path) ? path : null
 }
 
 /** Relative path from directory `from` to `to` (both absolute). */

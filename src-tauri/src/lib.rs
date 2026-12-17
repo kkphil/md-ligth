@@ -87,6 +87,39 @@ fn read_file(path: String) -> Result<FileSnapshot, String> {
 }
 
 #[tauri::command]
+fn open_linked_file(path: String, document_path: Option<String>) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    let path = if path.is_absolute() {
+        path
+    } else {
+        let parent = document_path.as_deref().map(Path::new).filter(|path| path.is_absolute())
+            .and_then(Path::parent).ok_or("Save this document to open relative file links.")?;
+        parent.join(path)
+    };
+    let metadata = path.metadata().map_err(err)?;
+    if !metadata.is_file() && !metadata.is_dir() {
+        return Err("The link must point to a file or folder.".into());
+    }
+    open_with_default_app(&path)
+}
+
+#[cfg(target_os = "macos")]
+fn open_with_default_app(path: &Path) -> Result<(), String> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSString, NSURL};
+
+    let path = path.to_str().ok_or("The file path is not valid UTF-8.")?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    NSWorkspace::sharedWorkspace().openURL(&url).then_some(())
+        .ok_or_else(|| "macOS could not open this item with its default app.".into())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_with_default_app(path: &Path) -> Result<(), String> {
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(err)
+}
+
+#[tauri::command]
 fn clipboard_text() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
@@ -1171,6 +1204,7 @@ pub fn run() {
         .on_menu_event(handle_menu)
         .invoke_handler(tauri::generate_handler![
             read_file,
+            open_linked_file,
             clipboard_text,
             check_file,
             write_file,

@@ -17,7 +17,7 @@ import { createSettingsDialog } from './settings-ui'
 import { createSidebar, type Heading } from './sidebar'
 import * as source from './source'
 import { createTitlebar, type Stats } from './titlebar'
-import { basename, dirname, isAbsolute, join, markdownLinkPath, resolve, stem } from './paths'
+import { basename, dirname, isAbsolute, join, localLinkPath, stem } from './paths'
 import { toast } from './toast'
 import { createPalette } from './palette'
 import { workspace } from './workspace'
@@ -57,8 +57,7 @@ applyAppearance(settings)
 const editor = await createEditor(editorEl, {
   onChange: scheduleRefresh,
   resolveImage: (src) => platform.resolveImage(src, filePath),
-  openLink: (href) => platform.openLink(href),
-  openLocalLink,
+  openLink: (href) => void followLink(href),
   cleanPdfPaste: () => settings.cleanPdfPaste,
   onCommand: (id) => void run(id),
   onImageFiles: (files, pos) => void insertImages(files.map((f) => ({ kind: 'data', data: f, name: f.name })), pos),
@@ -471,15 +470,19 @@ function openPath(path: string, { replace = false, initial = false }: {
   return fileOpen
 }
 
-function openLocalLink(href: string): boolean {
-  const target = markdownLinkPath(href)
-  if (!target) return false
-  if (!filePath && !isAbsolute(target)) {
-    toast('Save this document to open relative Markdown links.')
-  } else {
-    void openPath(resolve(filePath ? dirname(filePath) : '/', target))
+async function followLink(href: string) {
+  const target = localLinkPath(href)
+  if (target && !filePath && !isAbsolute(target)) {
+    toast('Save this document to open relative file links.')
+    return
   }
-  return true
+  try {
+    if (target) await platform.openLinkedFile(target, filePath)
+    else if (/^file:/i.test(href.trim())) toast('This file link has an invalid or unsupported path.')
+    else await platform.openLink(href.trim())
+  } catch (error) {
+    toast(`Could not open “${target ? basename(target) : href}”. ${error}`)
+  }
 }
 
 let pickingFile = false

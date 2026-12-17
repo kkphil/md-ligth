@@ -99,9 +99,13 @@ export const platform = {
     return convertFileSrc(path)
   },
 
-  openLink(href: string) {
+  async openLink(href: string) {
     if (!/^(https?|mailto):/i.test(href)) return
-    void openUrl(href)
+    await openUrl(href)
+  },
+
+  async openLinkedFile(path: string, documentPath: string | null) {
+    await invoke('open_linked_file', { path, documentPath })
   },
 
   newWindow() {
