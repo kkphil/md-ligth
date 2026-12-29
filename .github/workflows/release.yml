@@ -11,7 +11,9 @@ on:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    # Intel, because the ARM machines behind macos-latest are often all busy and
+    # GitHub then cancels the job. The app is built for both architectures anyway.
+    runs-on: macos-26-intel
     permissions:
       contents: write
     steps:

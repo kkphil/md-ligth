@@ -14,7 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04, windows-latest]
+        # Intel, because the ARM machines behind macos-latest are often all busy:
+        # GitHub then cancels the job after 15 minutes without running it.
+        os: [macos-26-intel, ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
