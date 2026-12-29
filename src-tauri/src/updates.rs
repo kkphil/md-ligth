@@ -136,6 +136,16 @@ fn github(timeout: Duration) -> ureq::Agent {
         .into()
 }
 
+fn check_error(error: ureq::Error) -> String {
+    match error {
+        ureq::Error::StatusCode(404) => "GitHub has no published md-light release.".into(),
+        ureq::Error::StatusCode(code @ 500..=599) => {
+            format!("GitHub is currently unavailable (HTTP {code}). Try again later.")
+        }
+        error => format!("Could not check GitHub for updates: {error}"),
+    }
+}
+
 fn latest_update(installed: &Version) -> Result<Option<ReleaseUpdate>, String> {
     let mut response = match github(Duration::from_secs(30))
         .get(LATEST_RELEASE)
@@ -144,10 +154,7 @@ fn latest_update(installed: &Version) -> Result<Option<ReleaseUpdate>, String> {
         .call()
     {
         Ok(response) => response,
-        Err(ureq::Error::StatusCode(404)) => {
-            return Err("GitHub has no published md-light release.".into())
-        }
-        Err(error) => return Err(format!("Could not check GitHub for updates: {error}")),
+        Err(error) => return Err(check_error(error)),
     };
     let bytes = response
         .body_mut()
@@ -267,6 +274,8 @@ pub async fn check_update(app: AppHandle) -> Result<UpdateStatus, String> {
         .and_then(|result| result);
     let mut state = updates.0.lock().unwrap();
     state.checking = false;
+    // A failed check must not leave an earlier "up to date" result standing.
+    state.checked = false;
     let latest = latest?;
     if !state.downloading && !state.restart {
         if state.staged.as_ref().is_some_and(|staged| {
@@ -438,6 +447,19 @@ mod tests {
             update.url,
             format!("{RELEASE_DOWNLOADS}/v0.1.10/{UPDATE_ASSET}")
         );
+    }
+
+    #[test]
+    fn explains_failed_checks() {
+        let message = |code| check_error(ureq::Error::StatusCode(code));
+        for code in [500, 502, 504] {
+            assert_eq!(
+                message(code),
+                format!("GitHub is currently unavailable (HTTP {code}). Try again later.")
+            );
+        }
+        assert_eq!(message(404), "GitHub has no published md-light release.");
+        assert!(message(403).starts_with("Could not check GitHub for updates:"));
     }
 
     #[test]

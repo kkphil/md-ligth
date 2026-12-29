@@ -91,6 +91,7 @@ export function createUpdatesPanel(panel: HTMLElement, closeSettings: () => void
     } catch (value) {
       showError(value)
       if (action === 'prepare' && status) status.downloading = false
+      if (action === 'check' && status) status.checked = false
     } finally {
       busy = null
       render()
