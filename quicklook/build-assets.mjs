@@ -3,8 +3,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
-const here = path.dirname(new URL(import.meta.url).pathname)
+const here = path.dirname(fileURLToPath(import.meta.url))
 const out = process.argv[2] ?? path.join(here, 'build/resources')
 const katexDir = path.dirname(createRequire(import.meta.url).resolve('katex/dist/katex.min.css'))
 

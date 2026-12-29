@@ -101,6 +101,7 @@ export function slashMenu(onCommand: (id: string) => void) {
         return {
           update(v) {
             const next = slashContext(v.state)
+            if (!next) dismissedAt = -1 // the dismissed `/` is gone, a new one opens the menu again
             if (!next || next.from === dismissedAt || !v.hasFocus()) return hide()
             const query = next.query
             items = itemsFor(query)
@@ -186,7 +187,7 @@ export function linkEditor(openLink: (href: string) => void): { plugin: ReturnTy
     if (!view) return
     const range = current()
     const href = input.value.trim()
-    if (!range) return
+    if (!range || (href && href === range.mark.attrs.href)) return
     const { link } = view.state.schema.marks
     const tr = view.state.tr.removeMark(range.from, range.to, link)
     if (href) tr.addMark(range.from, range.to, link.create({ ...range.mark.attrs, href }))
@@ -214,11 +215,14 @@ export function linkEditor(openLink: (href: string) => void): { plugin: ReturnTy
       view?.focus()
     } else if (e.key === 'Escape') {
       e.preventDefault()
+      input.value = current()?.mark.attrs.href ?? '' // leaving the field applies its value
       forced = false
       view?.focus()
     }
   })
   input.addEventListener('blur', () => {
+    // Still the active element: the window lost focus, e.g. to copy the address in the browser.
+    if (document.activeElement === input) return
     apply()
     forced = false
     setTimeout(() => view && position(view))

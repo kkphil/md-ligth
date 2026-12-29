@@ -6,7 +6,8 @@ import { tableCellText } from './clipboard'
 export function replace(el: HTMLTextAreaElement | HTMLInputElement, start: number, end: number, text: string, selStart?: number, selEnd?: number) {
   el.focus()
   el.setSelectionRange(start, end)
-  const ok = text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text)
+  // `delete` without a selection would remove the character before the caret.
+  const ok = text === '' ? start === end || document.execCommand('delete') : document.execCommand('insertText', false, text)
   if (!ok) {
     el.setRangeText(text, start, end, 'end')
     el.dispatchEvent(new Event('input', { bubbles: true }))
@@ -21,16 +22,26 @@ function lineBounds(value: string, from: number, to = from) {
   return { start, end }
 }
 
+/** Takes a document's lines in order and tells for each whether it belongs to a fenced code block. */
+export function fenceTracker() {
+  let fence = ''
+  return (line: string): boolean => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!fence) {
+      fence = marker?.[1] ?? ''
+      return !!fence
+    }
+    if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = ''
+    return true
+  }
+}
+
 export function inFencedCode(el: HTMLTextAreaElement): boolean {
   const { start } = lineBounds(el.value, el.selectionStart)
-  let fence: string | undefined
-  for (const line of el.value.slice(0, start).split('\n')) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
-    if (!marker) continue
-    if (!fence) fence = marker[1]
-    else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = undefined
-  }
-  return fence !== undefined
+  if (!start) return false
+  const isCode = fenceTracker()
+  for (const line of el.value.slice(0, start - 1).split('\n')) isCode(line)
+  return isCode('')
 }
 
 export function autosize(el: HTMLTextAreaElement) {
@@ -61,7 +72,14 @@ export function inline(el: HTMLTextAreaElement, cmd: InlineCommand) {
   const marker = INLINE_MARKERS[cmd]
   const n = marker.length
   // Already wrapped (markers just outside the selection)? Unwrap.
-  if (value.slice(s - n, s) === marker && value.slice(e, e + n) === marker) {
+  let wrapped = value.slice(s - n, s) === marker && value.slice(e, e + n) === marker
+  if (cmd === 'italic') {
+    // The stars of `**bold**` are not italic markers: only an odd number of them includes one.
+    const before = /\**$/.exec(value.slice(0, s))![0].length
+    const after = /^\**/.exec(value.slice(e))![0].length
+    wrapped = before % 2 === 1 && after % 2 === 1
+  }
+  if (wrapped) {
     replace(el, s - n, e + n, selected, s - n, e - n)
   } else {
     replace(el, s, e, `${marker}${selected}${marker}`, s + n, e + n)
@@ -217,16 +235,18 @@ export function handleKey(el: HTMLTextAreaElement, e: KeyboardEvent) {
 
   if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault()
-    const { start } = lineBounds(value, s)
-    if (e.shiftKey) {
+    const { start, end: last } = lineBounds(value, s, end)
+    if (e.shiftKey && s !== end) {
+      const text = value.slice(start, last).replace(/^(?:\t| {1,4})/gm, '')
+      if (text.length < last - start) replace(el, start, last, text, start, start + text.length)
+    } else if (e.shiftKey) {
       const strip = /^(\t| {1,4})/.exec(value.slice(start))?.[0].length ?? 0
       if (strip) replace(el, start, start + strip, '', Math.max(start, s - strip))
     } else if (s === end) {
       replace(el, s, s, '\t', s + 1)
     } else {
-      const { start: ls, end: le } = lineBounds(value, s, end)
-      const text = value.slice(ls, le).replace(/^/gm, '\t')
-      replace(el, ls, le, text, ls, ls + text.length)
+      const text = value.slice(start, last).replace(/^/gm, '\t')
+      replace(el, start, last, text, start, start + text.length)
     }
     return
   }

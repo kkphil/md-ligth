@@ -3,6 +3,7 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { ask, message, open, save } from '@tauri-apps/plugin-dialog'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { dirname, isAbsolute, resolve } from './paths'
 
 export type CloseChoice = 'save' | 'discard' | 'cancel'
 export interface FileSnapshot { content: string; revision: string }
@@ -14,8 +15,6 @@ const MD_FILTERS = [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 
 
 export const fileName = (path: string | null) =>
   path ? path.split(/[\\/]/).pop() || path : 'Untitled'
-
-const dirName = (path: string) => path.replace(/[\\/][^\\/]*$/, '')
 
 export const platform = {
   async pickFile(): Promise<string | null> {
@@ -91,12 +90,11 @@ export const platform = {
   /** Image sources relative to the document are loaded through Tauri's asset protocol. */
   resolveImage(src: string, docPath: string | null): string {
     if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src)) return src
-    let path = decodeURI(src)
-    if (!path.startsWith('/') && !/^[a-zA-Z]:[\\/]/.test(path)) {
-      if (!docPath) return src
-      path = `${dirName(docPath)}/${path.replace(/^\.\//, '')}`
-    }
-    return convertFileSrc(path)
+    let path = src
+    try { path = decodeURIComponent(src) } catch { /* a literal % in the file name, e.g. 100%.png */ }
+    if (!docPath && !isAbsolute(path)) return src
+    // The asset protocol rejects paths that still contain `..`.
+    return convertFileSrc(resolve(docPath ? dirname(docPath) : '/', path))
   },
 
   async openLink(href: string) {

@@ -11,6 +11,8 @@ import type { Node as PMNode } from '@milkdown/kit/prose/model'
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { $inputRule, $nodeSchema, $prose, $remark, $view } from '@milkdown/kit/utils'
+import { inInlineCode } from './markdown'
+import { tableAt } from './table'
 
 export const remarkMathPlugin = $remark('remarkMath', () => remarkMath)
 
@@ -288,7 +290,7 @@ export const mathInlineInputRule = $inputRule((ctx) =>
   new InputRule(/(?<![\\$\w])\$([^\s$](?:[^$]*[^\s$\\])?)\$$/, (state, match, start, end) => {
     const type = mathInlineSchema.type(ctx)
     const { parent } = state.doc.resolve(start)
-    if (parent.type.spec.code || parent.isInline) return null
+    if (parent.type.spec.code || parent.isInline || inInlineCode(state, start, end)) return null
     const node = type.create(null, state.schema.text(match[1]))
     const tr = state.tr.replaceWith(start, end, node)
     const after = start + node.nodeSize
@@ -301,7 +303,7 @@ export const mathInlineInputRule = $inputRule((ctx) =>
 export const mathBlockKeymap = $prose((ctx) => keymap({
   Enter: (state, dispatch) => {
     const { $from, empty } = state.selection
-    if (!empty || $from.parent.type.name !== 'paragraph' || $from.parent.textContent.trim() !== '$$') return false
+    if (!empty || $from.parent.type.name !== 'paragraph' || $from.parent.textContent.trim() !== '$$' || tableAt(state)) return false
     if (dispatch) {
       const start = $from.before()
       const tr = state.tr.replaceWith(start, $from.after(), mathBlockSchema.type(ctx).create())
@@ -377,8 +379,9 @@ export function insertMathBlock(view: EditorView) {
   const { state } = view
   const { $from } = state.selection
   const node = state.schema.nodes.math_block.create()
-  const empty = $from.parent.isTextblock && $from.parent.content.size === 0 && $from.depth >= 1
-  const at = empty ? $from.before() : $from.after(Math.max(1, $from.depth))
+  const inTable = !!tableAt(state) // cells can't hold a block: it goes below the table
+  const empty = !inTable && $from.parent.isTextblock && $from.parent.content.size === 0 && $from.depth >= 1
+  const at = empty ? $from.before() : $from.after(inTable ? 1 : Math.max(1, $from.depth))
   const tr = empty ? state.tr.replaceWith(at, $from.after(), node) : state.tr.insert(at, node)
   view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView())
 }

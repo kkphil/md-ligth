@@ -25,6 +25,7 @@ export interface SidebarHooks {
 
 type Tab = 'files' | 'outline'
 const STATE_KEY = 'mdl-sidebar'
+const NEW_FILE_NAME = 'Untitled'
 const icons = {
   folder: '<svg viewBox="0 0 16 14" width="15" height="13"><path d="M1 3a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.6h6.2A1.5 1.5 0 0 1 15 4.6v7A1.5 1.5 0 0 1 13.5 13h-11A1.5 1.5 0 0 1 1 11.5z" fill="currentColor"/></svg>',
   file: '<svg viewBox="0 0 14 16" width="12" height="14"><path d="M2.5 1h6L12 4.5V15h-9.5z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8.5 1v3.5H12" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
@@ -49,6 +50,9 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
   let folders: string[] = []
   let recent: string[] = []
   let creatingIn: string | null = null
+  /** The name typed so far, so a re-render doesn't lose it. */
+  let draftName = ''
+  let rendering = false
 
   el.innerHTML = `
     <div class="sb-tabs">
@@ -184,17 +188,23 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     if (!open) return out
 
     if (creatingIn === dir) {
-      const r = row(depth + 1, 'sb-file sb-creating', `<span class="sb-icon">${icons.file}</span><input value="Untitled" spellcheck="false">`)
+      const r = row(depth + 1, 'sb-file sb-creating', `<span class="sb-icon">${icons.file}</span><input spellcheck="false">`)
       const input = r.querySelector('input')!
+      input.value = draftName
+      input.addEventListener('input', () => { draftName = input.value })
       let finished = false
       const finish = async (create: boolean) => {
         if (finished) return
         finished = true
         creatingIn = null
         if (create && input.value.trim()) {
-          const path = await workspace.createFile(dir, input.value.trim())
-          await load(dir)
-          hooks.open(path)
+          try {
+            const path = await workspace.createFile(dir, input.value.trim())
+            await load(dir)
+            hooks.open(path)
+          } catch (err) {
+            alert(`Could not create the file.\n\n${err}`)
+          }
         }
         render()
       }
@@ -202,9 +212,16 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
         if (e.key === 'Enter') { e.preventDefault(); void finish(true) }
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); void finish(false) }
       })
-      input.addEventListener('blur', () => void finish(true))
+      input.addEventListener('blur', () => {
+        // Still the active element: the whole window lost focus, the user isn't done typing.
+        if (!rendering && document.activeElement !== input) void finish(true)
+      })
       out.push(r)
-      requestAnimationFrame(() => { input.focus(); input.select() })
+      requestAnimationFrame(() => {
+        input.focus()
+        if (draftName === NEW_FILE_NAME) input.select()
+        else input.setSelectionRange(draftName.length, draftName.length)
+      })
     }
 
     const entries = listings.get(dir)
@@ -283,11 +300,13 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
     const folderRows = folders.length
       ? folders.flatMap((dir) => renderDir(dir, 0, true))
       : [Object.assign(document.createElement('p'), { className: 'sb-hint', textContent: 'Open a folder to keep it here, also after restarting md-light.' })]
+    rendering = true
     tree.replaceChildren(
       ...renderRecent(),
       section('Folders', { label: '+', title: 'Open Folder… (⇧⌘O)', run: () => void openFolder() }),
       ...folderRows,
     )
+    rendering = false
     refreshColors()
   }
 
@@ -319,6 +338,7 @@ export function createSidebar(el: HTMLElement, hooks: SidebarHooks) {
 
   function startCreate(dir: string) {
     creatingIn = dir
+    draftName = NEW_FILE_NAME
     expanded.add(dir)
     save()
     void load(dir).then(render)

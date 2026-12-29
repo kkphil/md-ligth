@@ -63,8 +63,9 @@ async function saveBlob(dir: string, data: Blob, name: string) {
 
 /** How the Markdown should reference an image file on disk. */
 function linkTo(path: string, ctx: PlaceContext, docPath: string | null) {
-  if (!ctx.settings.imageRelative || !docPath) return path.replace(/ /g, '%20')
-  return relative(dirname(docPath), path).replace(/ /g, '%20')
+  const target = !ctx.settings.imageRelative || !docPath ? path : relative(dirname(docPath), path)
+  // `%`, `#` and `?` have a meaning in URLs, so names like `100%.png` need escaping too.
+  return target.replace(/[ %#?]/g, encodeURIComponent)
 }
 
 /**

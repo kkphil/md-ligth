@@ -394,7 +394,8 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     .create()
 
   const view = (): EditorView => editor.action((ctx: Ctx) => ctx.get(editorViewCtx))
-  let cleanDoc = view().state.doc
+  /** The saved document, or null if this editor doesn't hold it. */
+  let cleanDoc: PMNode | null = view().state.doc
 
   const call = <T>(key: Parameters<typeof callCommand>[0], payload?: T) =>
     editor.action(callCommand(key as never, payload as never))
@@ -405,7 +406,8 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
     const { state } = v
     const { $from } = state.selection
     const depth = Math.max(1, $from.depth)
-    const emptyBlock = $from.parent.isTextblock && $from.parent.content.size === 0
+    // Table cells only hold text: putting a block there would tear the table apart.
+    const emptyBlock = !tableAt(state) && $from.parent.isTextblock && $from.parent.content.size === 0
     const at = emptyBlock ? $from.before(depth) : $from.after(1)
     const tr = emptyBlock ? state.tr.replaceWith(at, $from.after(depth), node) : state.tr.insert(at, node)
     tr.setSelection(Selection.near(tr.doc.resolve(Math.min(at + caretOffset, tr.doc.content.size))))
@@ -424,8 +426,10 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
       if (fresh) cleanDoc = view().state.doc
     },
 
-    isDirty: () => !view().state.doc.eq(cleanDoc),
+    isDirty: () => !cleanDoc || !view().state.doc.eq(cleanDoc),
     markClean() { cleanDoc = view().state.doc },
+    /** The file on disk differs from every state of this document, so undo can't make it clean. */
+    markDirty() { cleanDoc = null },
 
     find(query: string): FindRange[] {
       if (!query) return []
@@ -448,11 +452,12 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
       return results
     },
 
-    highlightFind(ranges: FindRange[], active: number, scroller: HTMLElement) {
+    /** Marks the matches and, given a `scroller`, brings the active one into view. */
+    highlightFind(ranges: FindRange[], active: number, scroller: HTMLElement | null) {
       const v = view()
       const decorations = ranges.map((r, i) => Decoration.inline(r.from, r.to, { class: i === active ? 'find-hit active' : 'find-hit' }))
       v.dispatch(v.state.tr.setMeta(findKey, DecorationSet.create(v.state.doc, decorations)))
-      if (active < 0) return
+      if (active < 0 || !scroller) return
       revealFoldAt(v, ranges[active].from)
       const from = v.coordsAtPos(ranges[active].from)
       const to = v.coordsAtPos(ranges[active].to, -1)
@@ -555,7 +560,10 @@ export async function createEditor(root: HTMLElement, opts: EditorOptions) {
             break
           }
           case 'code_block': call(createCodeBlockCommand.key); break
-          case 'hr': call(insertHrCommand.key); break
+          case 'hr':
+            if (tableAt(v.state)) insertBlock(schema.nodes.hr.create())
+            else call(insertHrCommand.key)
+            break
           case 'table': insertTable(); break
           case 'math_block': insertMathBlock(v); break
           case 'callout': {
