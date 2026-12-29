@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { DEFAULT_LECTURE_TEMPLATE, lectureNaming, type LectureSettings } from './lectures'
+import { DEFAULT_PDF_OPTIONS, pdfOptions, setDefaultPaper, type PdfOptions } from './pdf/options'
 
 export type ImageAction = 'none' | 'current' | 'assets' | 'custom'
 
@@ -43,6 +44,8 @@ export interface Settings extends LectureSettings {
   imageApplyOnline: boolean
   imageRelative: boolean
   replacements: Replacement[]
+  /** The last choices in the PDF export dialog. */
+  pdf: PdfOptions
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -65,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   imageApplyOnline: false,
   imageRelative: true,
   replacements: DEFAULT_REPLACEMENTS,
+  pdf: DEFAULT_PDF_OPTIONS,
   lectureTemplate: DEFAULT_LECTURE_TEMPLATE,
   lectureRegex: '',
 }
@@ -76,6 +80,7 @@ function withDefaults(raw: unknown): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === 'object' ? raw : {}) }
   if (!Array.isArray(merged.replacements)) merged.replacements = DEFAULT_REPLACEMENTS
   merged.replacements = merged.replacements.filter(isReplacement)
+  merged.pdf = pdfOptions(merged.pdf)
   if (merged.defaultMode !== 'source') merged.defaultMode = 'rich'
   if (merged.documentOpen !== 'window' && merged.documentOpen !== 'tab') merged.documentOpen = 'current'
   if (!Number.isFinite(merged.lineSpacing) || merged.lineSpacing < 1.2 || merged.lineSpacing > 2.2) merged.lineSpacing = DEFAULT_SETTINGS.lineSpacing
@@ -92,6 +97,7 @@ function withDefaults(raw: unknown): Settings {
 }
 
 export async function loadSettings(): Promise<Settings> {
+  setDefaultPaper(await invoke<[number, number] | null>('default_paper').catch(() => null))
   try {
     return withDefaults(await invoke('load_settings'))
   } catch {

@@ -21,6 +21,7 @@ import { createTitlebar, type Stats } from './titlebar'
 import { basename, dirname, isAbsolute, join, localLinkPath, stem } from './paths'
 import { toast } from './toast'
 import { createPalette } from './palette'
+import { createPdfDialog } from './pdf/dialog'
 import { workspace } from './workspace'
 
 declare global {
@@ -673,23 +674,26 @@ async function insertImageDialog() {
 }
 
 // ---------------------------------------------------------------------------
-// PDF export: the editor itself is printed with the print styles in style.css.
+// PDF export: a dialog lays the document out on pages (src/pdf), which are then printed.
 // ---------------------------------------------------------------------------
 
-async function exportPdf() {
+const pdfDialog = createPdfDialog({
+  options: () => settings.pdf,
+  save(pdf) {
+    settings = { ...settings, pdf }
+    void saveSettings(settings).catch(() => toast('Could not save settings.'))
+  },
+  pickPath() {
+    const name = `${filePath ? stem(filePath) : 'Untitled'}.pdf`
+    return platform.pickPdfPath(filePath ? join(dirname(filePath), name) : name)
+  },
+  print: platform.exportPdf,
+  done: (path) => toast(`Exported “${basename(path)}”`, { label: 'Show in Finder', run: () => platform.reveal(path) }),
+})
+
+function exportPdf() {
   if (mode === 'source') setMode('rich')
-  const name = `${filePath ? stem(filePath) : 'Untitled'}.pdf`
-  const path = await platform.pickPdfPath(filePath ? join(dirname(filePath), name) : name)
-  if (!path) return
-  try {
-    // No caret or selection highlight in the PDF.
-    getSelection()?.removeAllRanges()
-    ;(document.activeElement as HTMLElement | null)?.blur()
-    await platform.exportPdf(path)
-    toast(`Exported “${basename(path)}”`, { label: 'Show in Finder', run: () => platform.reveal(path) })
-  } catch (err) {
-    alert(`Could not export the PDF.\n\n${err}`)
-  }
+  pdfDialog.open(editorEl.querySelector<HTMLElement>('.ProseMirror')!)
 }
 
 /** Resolves true when the window may close (saved, discarded or nothing to save). */

@@ -74,8 +74,9 @@ export const platform = {
     return /\.pdf$/i.test(path) ? path : `${path}.pdf`
   },
 
-  async exportPdf(path: string) {
-    await invoke('export_pdf', { path })
+  /** Prints the page to `path`; paper size in points. Opens the print dialog where there is no direct export. */
+  async exportPdf(path: string, paper: { width: number; height: number }) {
+    await invoke('export_pdf', { path, ...paper })
   },
 
   reveal(path: string) {

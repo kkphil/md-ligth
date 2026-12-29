@@ -55,7 +55,7 @@ new MutationObserver(() => diagrams.forEach((redraw) => redraw()))
 /** Latest render per preview element, so a slow older render can't overwrite a newer one. */
 const mermaidRuns = new WeakMap<HTMLElement, number>()
 
-async function renderMermaid(target: HTMLElement, source: string) {
+export async function renderMermaid(target: HTMLElement, source: string, dark = document.documentElement.dataset.scheme === 'dark') {
   const run = ++mermaidSeq
   mermaidRuns.set(target, run)
   const isCurrent = () => mermaidRuns.get(target) === run
@@ -69,7 +69,6 @@ async function renderMermaid(target: HTMLElement, source: string) {
 
   mermaidLoader ??= import('mermaid').then((m) => m.default)
   const mermaid = await mermaidLoader
-  const dark = document.documentElement.dataset.scheme === 'dark'
   // Without suppressErrorRendering mermaid draws its own "Syntax error" graphic.
   mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default', suppressErrorRendering: true })
   const id = `mdl-mermaid-${run}`

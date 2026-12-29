@@ -377,11 +377,29 @@ Zusätzlich:
 
 ## PDF-Export
 
-**File → Export as PDF…** (⇧⌘E) speichert das Dokument als PDF, so wie es im
-Editor aussieht: mit Formeln, Tabellen, Code, Diagrammen und Bildern, auf
-Seiten im Papierformat deines Macs (z. B. A4) verteilt und immer hell, auch im Dunkelmodus. Titelleiste,
-Seitenleiste und Cursor erscheinen nicht im PDF. Danach zeigt „Show in
-Finder“ die Datei.
+**File → Export as PDF…** (⇧⌘E) öffnet den Export mit einer Vorschau aller
+Seiten. Die Vorschau zeigt genau das, was im PDF landet: Formeln, Tabellen, Code,
+Diagramme und Bilder, immer hell, auch im Dunkelmodus. **Export…** fragt nach
+dem Speicherort, danach zeigt „Show in Finder“ die Datei.
+
+| Einstellung | Auswahl |
+| --- | --- |
+| Paper, Orientation | A4, A5, US Letter oder US Legal, hoch oder quer (Standard ist das Papierformat deines Macs) |
+| Margins | Extra narrow (0,7 cm), Narrow (1,27 cm), Normal (2 cm), Wide (3,2 cm) |
+| Font size | 6–24 pt |
+| Scale | 1–100 %, verkleinert alles auf der Seite, auch Bilder und Abstände |
+| Keep tables on one page | Eine Tabelle, die nicht mehr passt, beginnt auf der nächsten Seite. Nur Tabellen, die größer als eine Seite sind, werden geteilt, immer zwischen zwei Zeilen |
+| Repeat table headers on every page | Wiederholt die Kopfzeile, wo eine geteilte Tabelle weitergeht |
+| Keep code blocks on one page | Dasselbe für Code |
+| Allow page breaks inside paragraphs | Aus: Absätze bleiben zusammen. An: Auf jeder Seite stehen mindestens zwei Zeilen eines Absatzes |
+| Start a new page at every main heading | Jede Überschrift der Ebene 1 beginnt eine neue Seite |
+| Page numbers | „3 / 12“ unten auf jeder Seite |
+
+Überschriften bleiben immer bei dem Text, der darauf folgt. Zu breite Tabellen und
+Formeln und zu hohe Bilder werden verkleinert statt abgeschnitten. md-light merkt
+sich die Auswahl für den nächsten Export.
+
+Unter Windows und Linux öffnet **Print…** stattdessen den Druckdialog des Systems.
 
 ---
 

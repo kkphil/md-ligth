@@ -725,33 +725,85 @@ fn rename_path(app: AppHandle, kind: String, from: String, to: String) -> Result
 // PDF export
 // ---------------------------------------------------------------------------
 
-/// Writes the window's document to `path` as a paginated PDF. The page's print
-/// styles (src/style.css) hide the editor chrome. On macOS this runs without a
-/// print dialog; elsewhere the system print dialog opens instead.
+/// The system's paper size in points, if it has one for the whole system.
 #[tauri::command]
-fn export_pdf(window: WebviewWindow, path: String) -> Result<(), String> {
+fn default_paper() -> Option<(f64, f64)> {
     #[cfg(target_os = "macos")]
     {
+        let size = objc2_app_kit::NSPrintInfo::sharedPrintInfo().paperSize();
+        Some((size.width, size.height))
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+/// Writes the pages laid out by src/pdf to `path`, on paper of the given size in
+/// points. On macOS this runs without a print dialog and returns once the file is
+/// written; elsewhere the system print dialog opens instead.
+#[tauri::command]
+async fn export_pdf(window: WebviewWindow, path: String, width: f64, height: f64) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        // AppKit reports success even if it could not write to `path`, so print to
+        // a temporary file first and copy that.
+        let dir = tempfile::tempdir().map_err(err)?;
+        let printed = dir.path().join("export.pdf");
+        let target = printed.to_string_lossy().into_owned();
+        let title = Path::new(&path).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let (done, mut finished) = tauri::async_runtime::channel(1);
         window
-            .with_webview(move |webview| unsafe { mac_pdf::export(webview.inner(), &path) })
-            .map_err(err)
+            .with_webview(move |webview| unsafe { mac_pdf::export(webview.inner(), &target, &title, (width, height), done) })
+            .map_err(err)?;
+        if finished.recv().await != Some(true) {
+            return Err("Printing failed.".into());
+        }
+        std::fs::copy(&printed, &path).map(drop).map_err(err)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = path;
+        let _ = (path, width, height);
         window.print().map_err(err)
     }
 }
 
 #[cfg(target_os = "macos")]
 mod mac_pdf {
-    use objc2::runtime::ProtocolObject;
-    use objc2_app_kit::{NSPrintInfo, NSPrintJobSavingURL, NSPrintSaveJob, NSPrintingPaginationMode};
-    use objc2_foundation::{NSCopying, NSString, NSURL};
+    use objc2::rc::Retained;
+    use objc2::runtime::{Bool, NSObject, ProtocolObject};
+    use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass};
+    use objc2_app_kit::{
+        NSPaperOrientation, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrintingPaginationMode,
+    };
+    use objc2_foundation::{NSCopying, NSSize, NSString, NSURL};
     use objc2_web_kit::WKWebView;
+    use tauri::async_runtime::Sender;
+
+    define_class!(
+        /// Hears when a print operation has finished.
+        #[unsafe(super(NSObject))]
+        #[ivars = Sender<bool>]
+        struct PrintDelegate;
+
+        impl PrintDelegate {
+            #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            fn did_run(&self, _operation: &NSPrintOperation, success: Bool, _context: *mut std::ffi::c_void) {
+                let _ = self.ivars().try_send(success.as_bool());
+                // Ends the ownership that `export` gave up; AppKit may still use `self` in this call.
+                if let Some(this) = unsafe { Retained::from_raw(std::ptr::from_ref(self).cast_mut()) } {
+                    let _ = Retained::autorelease_ptr(this);
+                }
+            }
+        }
+    );
 
     /// Must run on the main thread (Tauri's `with_webview` does).
-    pub unsafe fn export(webview: *mut std::ffi::c_void, path: &str) {
+    pub unsafe fn export(
+        webview: *mut std::ffi::c_void,
+        path: &str,
+        title: &str,
+        (width, height): (f64, f64),
+        done: Sender<bool>,
+    ) {
         let webview: &WKWebView = &*webview.cast::<WKWebView>();
         let Some(window) = webview.window() else { return };
 
@@ -759,9 +811,12 @@ mod mac_pdf {
         info.setJobDisposition(NSPrintSaveJob);
         let url = NSURL::fileURLWithPath(&NSString::from_str(path));
         info.dictionary().setObject_forKey(&url, ProtocolObject::from_ref(NSPrintJobSavingURL));
-        // 2 cm margins, content scaled to the page width.
+        info.setOrientation(if width > height { NSPaperOrientation::Landscape } else { NSPaperOrientation::Portrait });
+        info.setPaperSize(NSSize::new(width, height));
+        info.setScalingFactor(1.0);
+        // The pages contain their own margins.
         for set in [NSPrintInfo::setTopMargin, NSPrintInfo::setBottomMargin, NSPrintInfo::setLeftMargin, NSPrintInfo::setRightMargin] {
-            set(&info, 56.0);
+            set(&info, 0.0);
         }
         info.setHorizontalPagination(NSPrintingPaginationMode::Fit);
         info.setVerticalPagination(NSPrintingPaginationMode::Automatic);
@@ -769,16 +824,21 @@ mod mac_pdf {
         info.setVerticallyCentered(false);
 
         let operation = webview.printOperationWithPrintInfo(&info);
+        operation.setJobTitle(Some(&NSString::from_str(title)));
         operation.setShowsPrintPanel(false);
         operation.setShowsProgressPanel(false);
         // Without a frame, WebKit's print view renders blank pages.
         if let Some(view) = operation.view() {
             view.setFrame(webview.bounds());
         }
+        let delegate = PrintDelegate::alloc().set_ivars(done);
+        let delegate: Retained<PrintDelegate> = msg_send![super(delegate), init];
+        // Print operations don't keep their delegate alive; `did_run` releases it.
+        let delegate = &*Retained::into_raw(delegate);
         operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
             &window,
-            None,
-            None,
+            Some(delegate),
+            Some(sel!(printOperationDidRun:success:contextInfo:)),
             std::ptr::null_mut(),
         );
     }
@@ -1240,6 +1300,7 @@ pub fn run() {
             add_path,
             remove_path,
             rename_path,
+            default_paper,
             export_pdf,
             documents_dir
         ])

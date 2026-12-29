@@ -542,7 +542,7 @@ body {
 
 /* ------------------------------------------------------------- settings */
 
-dialog.settings {
+dialog.settings, dialog.pdf-dialog {
   width: min(600px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   padding: 0;
@@ -553,7 +553,7 @@ dialog.settings {
   box-shadow: var(--shadow);
   font-size: 13.5px;
 }
-dialog.settings::backdrop { background: rgba(0, 0, 0, 0.25); }
+dialog.settings::backdrop, dialog.pdf-dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 .settings form { padding: 6px 24px 22px; }
 .settings header { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--bg); padding-top: 14px; }
 .settings h2 { font-size: 17px; margin: 0; }
@@ -1059,7 +1059,120 @@ body.mac-titlebar:not(.native-tab-titlebar) #titlebar { padding-left: 84px; heig
 }
 .toast button { border: 0; border-radius: 6px; background: var(--hover); color: var(--accent); font: 600 12.5px var(--font-text); padding: 4px 9px; }
 
-/* ------------------------------------------------------------ PDF / print */
+/* ----------------------------------------------------------- PDF export */
+
+/* Pages look the same in the export preview and on paper, whatever the theme. */
+.pdf-page {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --faint: #aeaeb2;
+  --border: #d9d9de;
+  --surface: #f5f5f7;
+  --accent: #2f6fdb;
+  --mark: #fff0a0;
+  --code-fg: #c7254e;
+  --tok-comment: #8e908c;
+  --tok-keyword: #a626a4;
+  --tok-string: #50a14f;
+  --tok-number: #b76b01;
+  --tok-function: #4078f2;
+  --tok-type: #c18401;
+  --tok-tag: #e45649;
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  color: var(--fg);
+  font-family: var(--font-text);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+/* An inline-block is never divided, so the browser adds no page breaks of its own. */
+.pdf-content { display: inline-block; vertical-align: top; transform-origin: 0 0; line-height: var(--line-spacing, 1.7); }
+.pdf-number { position: absolute; left: 0; right: 0; bottom: calc(var(--pdf-margin) / 2 - 6px); text-align: center; color: var(--muted); font-size: 11px; line-height: 12px; }
+.pdf-page .ProseMirror pre { white-space: pre-wrap; overflow: visible; }
+.pdf-page .ProseMirror th, .pdf-page .ProseMirror td { padding: 0.4em 0.8em; }
+.pdf-page .math-block .math-render, .pdf-page .code-preview { overflow: visible; }
+.pdf-page .ProseMirror .pdf-first { margin-top: 0; }
+.pdf-page li.pdf-continued { list-style: none; }
+.pdf-page .pdf-continued::before, .pdf-page .pdf-continued::after { content: none !important; }
+.pdf-page .ProseMirror .pdf-row-continues > * { border-bottom-style: hidden; padding-bottom: 0; }
+.pdf-page .ProseMirror .pdf-row-continued > * { border-top-style: hidden; padding-top: 0; }
+.pdf-page .ProseMirror table.pdf-tight { width: 100%; }
+.pdf-page .ProseMirror .pdf-tight :is(th, td) { overflow-wrap: anywhere; }
+
+/* Where pages are measured: laid out, but never seen. */
+.pdf-bench { position: fixed; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.pdf-bench .pdf-page { height: auto !important; }
+
+#pdf-print { display: none; }
+
+dialog.pdf-dialog { width: min(1040px, calc(100vw - 32px)); height: min(780px, calc(100vh - 48px)); overflow: hidden; outline: none; }
+.pdf-dialog form { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 330px; height: 100%; padding: 0; }
+.pdf-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  overflow-y: auto;
+  background: var(--chrome);
+  border-right: 1px solid var(--border);
+}
+.pdf-sheet {
+  flex: none;
+  overflow: hidden;
+  background: #fff;
+  content-visibility: auto; /* skips pages that are scrolled out of view */
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pdf-sheet .pdf-page { transform-origin: 0 0; }
+.pdf-options { padding: 0 20px 8px; overflow-y: auto; }
+.pdf-options header { z-index: 1; padding-bottom: 4px; }
+.pdf-options section:last-child { border-bottom: 0; }
+.pdf-options .hint { margin: 2px 0 8px; }
+.pdf-label { margin-bottom: 6px; }
+.pdf-options input[type="range"] { width: 104px; accent-color: var(--accent); }
+.pdf-options input[type="number"] {
+  width: 4.2em;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 4px 4px 4px 7px;
+}
+.pdf-options .range small { width: 1.2em; color: var(--muted); }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; margin-bottom: 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented span { display: block; padding: 4px 2px; border-radius: 6px; font-size: 11.5px; text-align: center; white-space: nowrap; }
+.segmented small { display: block; color: var(--muted); font-size: 10.5px; }
+.segmented input:checked + span { background: var(--accent); color: #fff; }
+.segmented input:checked + span small { color: rgba(255, 255, 255, 0.85); }
+.segmented input:focus-visible + span { box-shadow: 0 0 0 3px var(--selection); }
+.pdf-dialog footer { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 10px 20px; border-top: 1px solid var(--border); }
+.pdf-count { flex: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pdf-dialog footer button:not(.primary) { border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: inherit; padding: 4px 12px; font: 13px var(--font-text); }
+.pdf-dialog footer button:not(.primary):hover { border-color: var(--faint); }
+.pdf-dialog .primary:disabled { opacity: 0.55; }
+@media (max-width: 760px) {
+  .pdf-dialog form { grid-template: minmax(0, 2fr) minmax(0, 3fr) auto / minmax(0, 1fr); }
+  .pdf-preview { border-right: 0; border-bottom: 1px solid var(--border); }
+}
+
+@media print {
+  body.pdf-printing > :not(#pdf-print) { display: none !important; }
+  body.pdf-printing > #pdf-print { display: block; }
+  .pdf-page { break-after: page; break-inside: avoid; transform: none !important; }
+  .pdf-page:last-child { break-after: auto; }
+}
+
+/* ------------------------------------- printing the editor itself (Ctrl+P) */
 
 @media print {
   .find-bar, .source-find-marks, .disk-notice { display: none !important; }
