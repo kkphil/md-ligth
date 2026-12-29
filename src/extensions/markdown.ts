@@ -6,13 +6,14 @@
 import remarkFrontmatter from 'remark-frontmatter'
 import { remarkHighlight } from '../remark-highlight'
 import type { Replacement } from '../settings'
+import { revealFoldAt } from './fold'
 import { remarkStringifyOptionsCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import { linkSchema } from '@milkdown/kit/preset/commonmark'
 import { markRule } from '@milkdown/kit/prose'
 import { InputRule } from '@milkdown/kit/prose/inputrules'
 import type { Node as PMNode } from '@milkdown/kit/prose/model'
-import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import { type EditorState, Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { $inputRule, $markSchema, $nodeSchema, $prose, $remark } from '@milkdown/kit/utils'
 
@@ -122,6 +123,7 @@ function tocWidget(view: EditorView, headings: { level: number; text: string; po
     a.style.paddingLeft = `${(h.level - min) * 1.1}em`
     a.addEventListener('mousedown', (e) => {
       e.preventDefault()
+      revealFoldAt(view, h.pos)
       const dom = view.nodeDOM(h.pos) as HTMLElement | null
       dom?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
@@ -185,11 +187,20 @@ export const calloutsAndToc = $prose(() => new Plugin({
   },
 }))
 
-// ---------------------------------------------------------------- links
+// ---------------------------------------------------------------- typing shortcuts
+
+/** Whether `from`–`to` is `code`, or still being typed as code: the closing ` hasn't turned it into code yet. */
+export function inInlineCode(state: EditorState, from: number, to: number) {
+  if (state.doc.rangeHasMark(from, to, state.schema.marks.inlineCode)) return true
+  const $from = state.doc.resolve(from)
+  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
+  return (before.match(/`/g)?.length ?? 0) % 2 === 1
+}
 
 /** Typing `[text](https://…)` turns into a link. */
 export const linkInputRule = $inputRule((ctx) =>
   new InputRule(/(?<!!)\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/, (state, match, start, end) => {
+    if (inInlineCode(state, start, end)) return null
     const [, text, href, title] = match
     const mark = linkSchema.type(ctx).create({ href, title: title ?? null })
     return state.tr.replaceWith(start, end, state.schema.text(text, [mark])).removeStoredMark(mark.type)
@@ -221,12 +232,10 @@ export const textReplacementRule = $inputRule(() =>
     if (!hit) return null
     const from = end - hit.from.length
     const $from = state.doc.resolve(from)
-    if (state.doc.rangeHasMark(from, end, state.schema.marks.inlineCode)) return null
-    if ($from.parent.type.name === 'math_inline') return null
-    // Still typing `code` or $math$: the closing ` or $ hasn't turned it into code yet.
+    if ($from.parent.type.name === 'math_inline' || inInlineCode(state, from, end)) return null
+    // Still typing $math$: the closing $ hasn't turned it into a formula yet.
     const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
-    const open = (re: RegExp) => (before.match(re)?.length ?? 0) % 2 === 1
-    if (open(/`/g) || open(/(?<!\\)\$/g)) return null
+    if ((before.match(/(?<!\\)\$/g)?.length ?? 0) % 2 === 1) return null
     return state.tr.insertText(`${hit.to} `, from, end)
   }))
 

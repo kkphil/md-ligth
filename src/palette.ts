@@ -297,9 +297,9 @@ export function createPalette(sources: PaletteSources) {
     if (!picked) return
     close(false)
     if (picked.kind === 'command' && !picked.id.startsWith('today:')) remember(picked.id)
+    // Commands like "Paste Unchanged" act on the focused text, so give the focus back first.
+    sources.focusEditor()
     picked.run()
-    // Commands like "Toggle Sidebar" don't take the focus: give it back to the text.
-    setTimeout(() => { if (document.activeElement === document.body) sources.focusEditor() })
   }
 
   function close(refocus = true) {

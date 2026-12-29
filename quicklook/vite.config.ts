@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite'
 
+// URLs escape spaces and umlauts, file paths don't.
+const local = (path: string) => decodeURIComponent(new URL(path, import.meta.url).pathname)
+
 // Builds quicklook/render.ts into one self-contained script for JavaScriptCore.
 export default defineConfig({
   // The "worker" condition picks DOM-free builds of dependencies.
@@ -8,12 +11,12 @@ export default defineConfig({
   publicDir: false,
   build: {
     lib: {
-      entry: new URL('./render.ts', import.meta.url).pathname,
+      entry: local('./render.ts'),
       formats: ['iife'],
       name: 'MDLRender',
       fileName: () => 'render.js',
     },
-    outDir: new URL('./build/resources', import.meta.url).pathname,
+    outDir: local('./build/resources'),
     emptyOutDir: true,
     target: 'safari15',
     cssCodeSplit: false,

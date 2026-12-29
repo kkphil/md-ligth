@@ -12,6 +12,29 @@ import { renderMath } from './math'
 
 const LANGUAGE_ALIASES: Record<string, string> = { sh: 'bash', shell: 'bash', zsh: 'bash', js: 'javascript', ts: 'typescript', py: 'python', yml: 'yaml', md: 'markdown', html: 'markup', xml: 'markup', tex: 'latex' }
 
+/** Milkdown drops everything after the language (```js title="app.js"), so keep it as `meta`. */
+const codeBlockMeta = codeBlockSchema.extendSchema((prev) => (ctx) => {
+  const base = prev(ctx)
+  return {
+    ...base,
+    attrs: { ...base.attrs, meta: { default: null } },
+    parseMarkdown: {
+      match: base.parseMarkdown.match,
+      runner: (state, node, type) => {
+        state.openNode(type, { language: node.lang ?? '', meta: node.meta ?? null })
+        if (node.value) state.addText(node.value as string)
+        state.closeNode()
+      },
+    },
+    toMarkdown: {
+      match: base.toMarkdown.match,
+      runner: (state, node) => {
+        state.addNode('code', undefined, node.textContent, { lang: node.attrs.language, meta: node.attrs.meta })
+      },
+    },
+  }
+})
+
 let mermaidSeq = 0
 let mermaidLoader: Promise<typeof import('mermaid').default> | null = null
 
@@ -23,6 +46,11 @@ function mermaidError(err: unknown) {
   if (/No diagram type detected/i.test(message)) return 'Unknown diagram type'
   return message.split('\n')[0].replace(/[:.]\s*$/, '')
 }
+
+/** Diagrams carry the colors of the theme they were drawn in: draw them again when it changes. */
+const diagrams = new Set<() => void>()
+new MutationObserver(() => diagrams.forEach((redraw) => redraw()))
+  .observe(document.documentElement, { attributeFilter: ['data-scheme'] })
 
 /** Latest render per preview element, so a slow older render can't overwrite a newer one. */
 const mermaidRuns = new WeakMap<HTMLElement, number>()
@@ -106,16 +134,19 @@ const codeBlockView = $view(codeBlockSchema.node, () => (initial: PMNode, view: 
     dom.dataset.language = language
     const kind = language === 'mermaid' ? 'mermaid' : language === 'math' ? 'math' : ''
     preview.hidden = !kind
-    const key = `${kind}:${node.textContent}`
+    const scheme = kind === 'mermaid' ? document.documentElement.dataset.scheme : ''
+    const key = `${kind}:${scheme}:${node.textContent}`
     if (!kind || key === rendered) return
+    const delay = rendered ? 250 : 0
     rendered = key
     clearTimeout(timer)
     timer = window.setTimeout(() => {
       if (kind === 'math') renderMath(preview, node.textContent, true)
       else void renderMermaid(preview, node.textContent)
-    }, rendered ? 250 : 0)
+    }, delay)
   }
   sync()
+  diagrams.add(sync)
 
   return {
     dom,
@@ -128,11 +159,15 @@ const codeBlockView = $view(codeBlockSchema.node, () => (initial: PMNode, view: 
     },
     stopEvent: (e: Event) => e.target === lang,
     ignoreMutation: (m: MutationRecord | { type: 'selection'; target: Node }) => !code.contains(m.target),
-    destroy: () => clearTimeout(timer),
+    destroy: () => {
+      clearTimeout(timer)
+      diagrams.delete(sync)
+    },
   }
 })
 
 export const code = [
+  codeBlockMeta,
   prismConfig,
   prism,
   codeBlockView,

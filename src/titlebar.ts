@@ -108,6 +108,7 @@ export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
     const [pinned, recentFiles] = await Promise.all([workspace.list('folders'), workspace.list('files')])
     const folders = [...new Set([...pinned, ...recentFiles.map(dirname)])]
     const currentDir = path ? dirname(path) : folders[0] ?? (await workspace.documentsDir())
+    if (openPopup) return // a double-click got here twice
     const options = [currentDir, ...folders.filter((f) => f !== currentDir)]
     const names = options.map(folderName)
     const label = (dir: string, i: number) =>
@@ -135,6 +136,8 @@ export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
       const name = input.value.trim().replace(/[/\\:]/g, '-').replace(/\.(md|markdown|mdown|mkd|txt)$/i, '')
       return name ? join(where, `${name}${ext}`) : null
     }
+    // Closing the popover without an edit must not "fix" names like `README` or `notes.md.md`.
+    const edited = () => untitled || input.value !== stem(path) || where !== currentDir
     const showFull = () => { full.textContent = target() ?? '' }
     showFull()
     input.addEventListener('input', showFull)
@@ -159,7 +162,7 @@ export function createTitlebar(bar: HTMLElement, hooks: TitlebarHooks) {
     async function finish(commit: boolean) {
       if (done) return
       const next = target()
-      if (commit && next && (untitled || next !== path)) {
+      if (commit && next && next !== path && edited()) {
         const ok = await hooks.commit(next)
         if (!ok) return input.focus()
       }

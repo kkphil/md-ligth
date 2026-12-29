@@ -7,7 +7,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { BLOCK_COMMANDS, type BlockCommand, createEditor, INLINE_COMMANDS, type InlineCommand } from './editor'
-import { createFindBar, createSourceHighlights, findRanges } from './find'
+import { createFindBar, createSourceHighlights, findRanges, sourceLineTop } from './find'
 import { cleanedClipboardProse, readClipboardTable } from './clipboard'
 import { setReplacements } from './extensions/markdown'
 import { IMAGE_EXT, type ImageSource, imageAlt, placeImage } from './images'
@@ -97,6 +97,7 @@ function markClean() {
   if (mode === 'source') {
     sourceBaseline = sourceEl.value
     sourceBaselineDirty = false
+    editor.markDirty() // it still holds the text from before source mode, not what was saved
   } else {
     editor.markClean()
   }
@@ -124,12 +125,12 @@ function stats(): Stats {
 function headings(): Heading[] {
   if (mode === 'rich') return editor.headings()
   const out: Heading[] = []
-  let fence = false
+  const isCode = source.fenceTracker()
   let offset = 0
   for (const line of sourceEl.value.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fence = !fence
-    const m = fence ? null : /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line)
-    if (m) out.push({ level: m[1].length, text: m[2], pos: offset })
+    // Closing #s need a space before them: `# C#` is about C#.
+    const m = isCode(line) ? null : /^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line)
+    if (m) out.push({ level: m[1].length, text: m[2].replace(/\\([!-/:-@[-`{-~])/g, '$1'), pos: offset })
     offset += line.length + 1
   }
   return out
@@ -137,11 +138,9 @@ function headings(): Heading[] {
 
 function goToHeading(h: Heading) {
   if (mode === 'rich') return editor.goTo(h.pos)
-  sourceEl.focus()
+  sourceEl.focus({ preventScroll: true })
   sourceEl.setSelectionRange(h.pos, h.pos)
-  const line = sourceEl.value.slice(0, h.pos).split('\n').length - 1
-  const lineHeight = parseFloat(getComputedStyle(sourceEl).lineHeight) || 24
-  scroller.scrollTo({ top: sourceEl.offsetTop + line * lineHeight - 16, behavior: 'smooth' })
+  scroller.scrollTo({ top: sourceLineTop(sourceEl, scroller, h.pos) - 16, behavior: 'smooth' })
 }
 
 /** Adds the file to "Recent" in the sidebar and highlights it there. */
@@ -196,11 +195,11 @@ const sidebar = createSidebar($('sidebar'), {
 const highlightSource = createSourceHighlights(sourceEl, scroller)
 const findBar = createFindBar($('titlebar'), {
   matches: (query) => mode === 'source' ? findRanges(sourceEl.value, query) : editor.find(query),
-  highlight(ranges, active) {
-    if (mode === 'source') highlightSource(ranges, active)
+  highlight(ranges, active, reveal) {
+    if (mode === 'source') highlightSource(ranges, active, reveal)
     else {
-      highlightSource([], -1)
-      editor.highlightFind(ranges, active, scroller)
+      highlightSource([], -1, false)
+      editor.highlightFind(ranges, active, reveal ? scroller : null)
     }
   },
   replace(ranges, text) {
@@ -249,7 +248,7 @@ const palette = createPalette({
   goToHeading,
   pinnedFolders: () => sidebar.folders(),
   openToday: (dir) => void sidebar.openToday(dir),
-  focusEditor: () => (mode === 'source' ? sourceEl.focus() : editor.focus()),
+  focusEditor: () => (mode === 'source' ? sourceEl.focus({ preventScroll: true }) : editor.focus()),
 })
 
 // ---------------------------------------------------------------------------
@@ -335,6 +334,7 @@ function setMode(next: 'rich' | 'source') {
     const dirty = isDirty()
     if (sourceEl.value !== sourceAtLastRender) editor.setMarkdown(sourceEl.value, false)
     if (!dirty) editor.markClean()
+    else if (!editor.isDirty()) editor.markDirty() // e.g. `*` bullets changed to `-`
     mode = 'rich'
     sourceEl.hidden = true
     editorEl.hidden = false
@@ -364,7 +364,8 @@ function load(path: string, snapshot: FileSnapshot, opened = true) {
   if (mode === 'source') {
     sourceEl.value = content
     source.autosize(sourceEl)
-    sourceAtLastRender = sourceBaseline = content
+    // Read it back: the textarea turns CRLF into LF, which is not an edit.
+    sourceAtLastRender = sourceBaseline = sourceEl.value
     sourceBaselineDirty = false
   }
   scroller.scrollTop = top
@@ -614,6 +615,12 @@ async function ensureSaved(): Promise<string | null> {
   return (await saveAs()) ? filePath : null
 }
 
+/** `ensureSaved` for a batch of images: asks once, also when the user declines. */
+function saveOnce() {
+  let answer: Promise<string | null> | undefined
+  return () => (answer ??= ensureSaved())
+}
+
 function frontMatterFolder() {
   if (mode === 'rich') return editor.frontMatter('typora-copy-images-to')
   const m = /^---\n[\s\S]*?^typora-copy-images-to:\s*(.+?)\s*$[\s\S]*?^---$/m.exec(sourceEl.value)
@@ -622,6 +629,7 @@ function frontMatterFolder() {
 
 /** Copies/saves images according to the settings and inserts them (at `pos` or the caret). */
 async function insertImages(sources: ImageSource[], pos?: number) {
+  const ensureSaved = saveOnce()
   for (const image of sources) {
     try {
       const src = await placeImage(image, { settings, docPath: filePath, frontMatterFolder: frontMatterFolder(), ensureSaved })
@@ -647,6 +655,7 @@ async function insertImages(sources: ImageSource[], pos?: number) {
 /** "Apply above rules to online images": download images that came in with pasted web content. */
 async function localizeOnlineImages(urls: string[]) {
   if (!settings.imageApplyOnline || mode !== 'rich') return
+  const ensureSaved = saveOnce()
   for (const url of new Set(urls)) {
     try {
       const local = await placeImage({ kind: 'url', url }, { settings, docPath: filePath, frontMatterFolder: frontMatterFolder(), ensureSaved })
