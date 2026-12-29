@@ -1,6 +1,6 @@
 
 
-https://github.com/user-attachments/assets/596f1b2d-2b6b-4037-b847-cf5482de21c9
+
 
 
 <div align="center">
@@ -22,6 +22,8 @@ reines Markdown, das Typora, Obsidian und GitHub verstehen.
 **[Website und Screenshots](https://krth.dev/md-light/)** · **[Download md-light.dmg](https://krth.dev/md-light/)**
 
 </div>
+
+https://github.com/user-attachments/assets/596f1b2d-2b6b-4037-b847-cf5482de21c9
 
 ---
 
